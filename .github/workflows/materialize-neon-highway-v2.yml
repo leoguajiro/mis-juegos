@@ -1,6 +1,10 @@
 name: Materialize Neon Highway v2 binaries
 on:
   workflow_dispatch:
+  push:
+    branches: [neon-highway-v2-publish]
+    paths:
+      - '.import-v2/READY'
 jobs:
   materialize:
     runs-on: ubuntu-latest
