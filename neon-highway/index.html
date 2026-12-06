@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-  <head>
+<head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="dark" />
@@ -47,57 +47,54 @@
       <svg class="pause-bars" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1" fill="#a5f3fc" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="#a5f3fc" stroke="none"/></svg>
     </button>
 
-    <div id="controls">
-      <div class="ctl-group">
-        <button class="ctl" id="btnLeft" aria-label="Steer left">
-          <svg viewBox="0 0 24 24"><path d="M15.5 4.5 8 12l7.5 7.5 1.8-1.8L11.6 12l5.7-5.7z"/></svg>
-        </button>
-        <button class="ctl" id="btnRight" aria-label="Steer right">
-          <svg viewBox="0 0 24 24"><path d="M8.5 4.5 16 12l-7.5 7.5-1.8-1.8L12.4 12 6.7 6.3z"/></svg>
-        </button>
-      </div>
-      <div class="ctl-group">
-        <button class="ctl" id="btnJump" aria-label="Jump">JUMP</button>
-      </div>
-    </div>
-
     <div class="overlay hidden" id="startCard">
-      <div class="card">
-        <h1>NEON <span>HIGHWAY</span></h1>
-        <p class="tagline">Race your own custom superdeportivo down the neon highway. Dodge or jump the traffic, grab battery cells, and hold for turbo. You have 3 lives.</p>
-        <div class="picker">
-          <div class="picker-head"><span class="picker-title">Pista</span><span class="picker-value" data-track-name>Ciudad Neón · Noche</span></div>
-          <div class="track-options" role="group" aria-label="Elige la pista">
-            <button type="button" class="track-opt active" data-track="neon"><span class="track-prev prev-neon"></span><span class="track-name">Ciudad Neón</span><span class="track-sub">Noche</span></button>
-            <button type="button" class="track-opt" data-track="desert"><span class="track-prev prev-desert"></span><span class="track-name">Desierto</span><span class="track-sub">Atardecer</span></button>
-            <button type="button" class="track-opt" data-track="coast"><span class="track-prev prev-coast"></span><span class="track-name">Costa Azul</span><span class="track-sub">Día</span></button>
+      <div class="menu">
+        <div class="menu-top">
+          <h1 class="menu-logo">NEON<br /><span>HIGHWAY</span></h1>
+          <p class="menu-tag">Esquiva, salta y quema turbo.</p>
+        </div>
+        <div class="menu-spacer"></div>
+        <div class="menu-panel">
+          <div class="picker">
+            <div class="picker-head"><span class="picker-title">Pista</span></div>
+            <div class="track-options" role="group" aria-label="Elige la pista">
+              <button type="button" class="track-opt active" data-track="neon"><span class="track-prev prev-neon"></span><span class="track-name">Ciudad Neón</span></button>
+              <button type="button" class="track-opt" data-track="desert"><span class="track-prev prev-desert"></span><span class="track-name">Desierto</span></button>
+              <button type="button" class="track-opt" data-track="coast"><span class="track-prev prev-coast"></span><span class="track-name">Costa Azul</span></button>
+            </div>
           </div>
-        </div>
-        <div class="picker">
-          <div class="picker-head"><span class="picker-title">Color de tu carro</span><span class="picker-value" data-color-name>Blanco original</span></div>
-          <div class="color-options" role="group" aria-label="Elige el color de tu carro">
-            <button type="button" class="color-opt active" data-color="#cccfd4" data-color-label="Blanco original" style="--sw:#cccfd4" aria-label="Blanco original"></button>
-            <button type="button" class="color-opt" data-color="#e02030" data-color-label="Rojo" style="--sw:#e02030" aria-label="Rojo"></button>
-            <button type="button" class="color-opt" data-color="#1d6fe0" data-color-label="Azul" style="--sw:#1d6fe0" aria-label="Azul"></button>
-            <button type="button" class="color-opt" data-color="#f5c518" data-color-label="Amarillo" style="--sw:#f5c518" aria-label="Amarillo"></button>
-            <button type="button" class="color-opt" data-color="#22c55e" data-color-label="Verde" style="--sw:#22c55e" aria-label="Verde"></button>
-            <button type="button" class="color-opt" data-color="#f97316" data-color-label="Naranja" style="--sw:#f97316" aria-label="Naranja"></button>
-            <button type="button" class="color-opt" data-color="#ec4899" data-color-label="Rosa" style="--sw:#ec4899" aria-label="Rosa"></button>
-            <button type="button" class="color-opt" data-color="#17181c" data-color-label="Negro" style="--sw:#17181c" aria-label="Negro"></button>
+          <div class="picker">
+            <div class="picker-head"><span class="picker-title">Color de tu carro</span></div>
+            <div class="color-options" role="group" aria-label="Elige el color de tu carro">
+              <button type="button" class="color-opt active" data-color="#cccfd4" data-color-label="Blanco original" style="--sw:#cccfd4" aria-label="Blanco original"></button>
+              <button type="button" class="color-opt" data-color="#e02030" data-color-label="Rojo" style="--sw:#e02030" aria-label="Rojo"></button>
+              <button type="button" class="color-opt" data-color="#1d6fe0" data-color-label="Azul" style="--sw:#1d6fe0" aria-label="Azul"></button>
+              <button type="button" class="color-opt" data-color="#f5c518" data-color-label="Amarillo" style="--sw:#f5c518" aria-label="Amarillo"></button>
+              <button type="button" class="color-opt" data-color="#22c55e" data-color-label="Verde" style="--sw:#22c55e" aria-label="Verde"></button>
+              <button type="button" class="color-opt" data-color="#f97316" data-color-label="Naranja" style="--sw:#f97316" aria-label="Naranja"></button>
+              <button type="button" class="color-opt" data-color="#ec4899" data-color-label="Rosa" style="--sw:#ec4899" aria-label="Rosa"></button>
+              <button type="button" class="color-opt" data-color="#17181c" data-color-label="Negro" style="--sw:#17181c" aria-label="Negro"></button>
+            </div>
           </div>
-          <p class="picker-note">Solo cambia la pintura de tu superdeportivo — el tráfico conserva sus cuatro colores.</p>
+          <button class="bigbtn" id="btnStart">▶ &nbsp;JUGAR</button>
+          <div class="menu-hints" aria-hidden="true">
+            <span><b>◀ ▶</b>Carril</span>
+            <span><b>▲</b>Salto</span>
+            <span class="h-turbo"><b>HOLD</b>Turbo</span>
+            <span class="h-batt"><b>⚡</b>+75 pts</span>
+          </div>
+          <details class="howto-details">
+            <summary>Cómo jugar</summary>
+            <div class="howto-panel">
+              <div><span class="k">◀ ▶</span><span>Desliza o toca — un carril por toque</span></div>
+              <div><span class="k">▲</span><span>Desliza hacia arriba — salta sobre un carro</span></div>
+              <div><span class="k">▼</span><span>Desliza hacia abajo — cae rápido</span></div>
+              <div><span class="k" style="color:#fb923c">HOLD</span><span>Mantén la pantalla para el TURBO (no en el aire)</span></div>
+              <div><span class="k" style="color:#4ade80">⚡</span><span>Baterías: +75 pts y empuje extra · Tienes 3 vidas</span></div>
+              <span class="keys-line">En computadora: <b>←</b> <b>→</b> carriles · <b>Space</b> salta · <b>↓</b> cae rápido · mantén el mouse o <b>Shift</b> para el turbo · <b>Esc</b> pausa. Música y sonidos: icono ⚙ arriba a la derecha.</span>
+            </div>
+          </details>
         </div>
-        <div class="howto">
-          <div><span class="k">◀ ▶</span><span class="t">Swipe or tap — one lane per swipe</span></div>
-          <div><span class="k">▲</span><span class="t">Swipe UP to jump over a car</span></div>
-          <div><span class="k">▼</span><span class="t">Swipe DOWN to land fast</span></div>
-          <div><span class="k" style="color:#fb923c">HOLD</span><span class="t">Hold screen for TURBO (not while jumping)</span></div>
-          <div><span class="k" style="color:#4ade80">⚡</span><span class="t">Batteries: +75 pts + thruster surge</span></div>
-        </div>
-        <button class="bigbtn" id="btnStart">▶ &nbsp;START RACE</button>
-        <p class="keys">Desktop: <b>←</b> <b>→</b> lanes &nbsp;·&nbsp; <b>Space</b> jump &nbsp;·&nbsp; <b>↓</b> land fast &nbsp;·&nbsp; hold mouse / <b>Shift</b> for TURBO &nbsp;·&nbsp; <b>Esc</b> pausa</p>
-        <p class="keys" style="margin-top:6px">Toca el icono de configuración / pausa (arriba a la derecha) para pausar, poner o quitar la música y silenciar los sonidos.</p>
-        <p class="engine-line">Babylon.js engine · tuned for iPhone 15 Pro Max</p>
       </div>
     </div>
 
@@ -167,15 +164,8 @@
 
     <div id="err" role="alert"></div>
 
-    <script src="assets/vendor/babylon.js"></script>
+        <script src="assets/vendor/babylon.js"></script>
     <script src="assets/vendor/babylonjs.loaders.min.js"></script>
-    <script src="js/config.js"></script>
-    <script src="js/audio.js"></script>
-    <script src="js/tracks.js"></script>
-    <script src="js/player.js"></script>
-    <script src="js/traffic.js"></script>
-    <script src="js/ui.js"></script>
-    <script src="js/main.js"></script>
-  <a href="../" style="position:fixed;top:10px;left:10px;z-index:99999;background:rgba(0,0,0,.55);color:#fff;font:600 15px/1 system-ui,sans-serif;text-decoration:none;padding:10px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.35)">‹ Mis Juegos</a>
-</body>
+    <script src="js/game.js"></script>
+  </body>
 </html>
