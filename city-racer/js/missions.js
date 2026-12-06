@@ -1,61 +1,59 @@
-// missions.js - Sistema de misiones simples
-export const missions = [
-  {
-    id: 1,
-    title: 'Recoge monedas',
-    description: 'Recoge 5 monedas doradas',
-    type: 'collect',
-    target: 5,
-    reward: '¡Estrella!'
+// missions.js — misiones cortas y modo libre, sin tiempo ni fallos
+export const MODES = {
+  coins: {
+    id: 'coins',
+    icon: '🪙',
+    title: '¡Monedas!',
+    hint: 'Toma 5',
+    win: '¡5 monedas!',
+    target: 5
   },
-  {
-    id: 2,
-    title: 'Esquiva conos',
-    description: 'Esquiva 3 conos sin chocar',
-    type: 'avoid',
-    target: 3,
-    reward: '¡Boost!'
+  cones: {
+    id: 'cones',
+    icon: '🚧',
+    title: '¡Conos!',
+    hint: 'Pasa 3',
+    win: '¡Esquivaste!',
+    target: 3
   },
-  {
-    id: 3,
-    title: 'Entrega el paquete',
-    description: 'Lleva el paquete al edificio verde',
-    type: 'deliver',
-    target: 1,
-    reward: '¡Nuevo carro!'
+  deliver: {
+    id: 'deliver',
+    icon: '📦',
+    title: '¡Paquete!',
+    hint: 'Llévalo',
+    win: '¡Entregado!',
+    target: 2
+  },
+  free: {
+    id: 'free',
+    icon: '🚗',
+    title: '¡Explora!',
+    hint: 'Sin prisa',
+    win: '',
+    target: 0
   }
-];
+};
 
 export class MissionManager {
   constructor() {
-    this.current = null;
+    this.mode = 'free';
     this.progress = 0;
-    this.completed = [];
+    this.stars = 0;
   }
 
-  startRandom() {
-    const available = missions.filter(m => !this.completed.includes(m.id));
-    if (available.length === 0) {
-      this.current = { title: '¡Libre!', description: 'Explora la ciudad' };
-      return;
-    }
-    this.current = available[Math.floor(Math.random() * available.length)];
+  get def() {
+    return MODES[this.mode] || MODES.free;
+  }
+
+  start(mode) {
+    this.mode = MODES[mode] ? mode : 'free';
     this.progress = 0;
   }
 
-  updateProgress(amount = 1) {
-    if (!this.current || this.current.title === '¡Libre!') return false;
-    this.progress += amount;
-    if (this.progress >= this.current.target) {
-      this.completed.push(this.current.id);
-      return true; // completed
-    }
-    return false;
-  }
-
-  getCurrentText() {
-    if (!this.current) return 'Sin misión';
-    if (this.current.title === '¡Libre!') return 'Modo libre - ¡Conduce!';
-    return `${this.current.title}: ${this.progress}/${this.current.target}`;
+  add(amount = 1) {
+    const target = this.def.target;
+    if (!target) return false;
+    this.progress = Math.min(target, this.progress + amount);
+    return this.progress >= target;
   }
 }
