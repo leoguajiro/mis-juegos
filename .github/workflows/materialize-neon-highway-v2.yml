@@ -1,14 +1,8 @@
 name: Materialize Neon Highway v2 binaries
 on:
-  push:
-    branches: [neon-highway-v2-publish]
-    paths:
-      - '.import-v2/**'
-      - '.github/workflows/materialize-neon-highway-v2.yml'
   workflow_dispatch:
 jobs:
   materialize:
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, 'Materializar binarios')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -22,7 +16,7 @@ jobs:
           set -euo pipefail
           if [ ! -d .import-v2 ]; then
             echo "No .import-v2 payload; nothing to do"
-            exit 0
+            exit 1
           fi
           found=0
           for f in .import-v2/*.b64; do
@@ -51,6 +45,10 @@ jobs:
             neon-highway/js/tracks.js \
             neon-highway/js/traffic.js \
             neon-highway/js/ui.js
+          # Drop this temporary workflow from the branch too
+          rm -f .github/workflows/materialize-neon-highway-v2.yml
+          rmdir .github/workflows 2>/dev/null || true
+          rmdir .github 2>/dev/null || true
           git config user.name "leoguajiro"
           git config user.email "leoguajiro.69@gmail.com"
           git add -A
