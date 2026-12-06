@@ -1,11 +1,81 @@
 
     (function(){
     "use strict";
+    /* ---- Error overlay (filtered) ----------------------------------
+       Only errors that really come from the game itself reach the
+       player. Noise from browser extensions, cross-origin scripts
+       ("Script error."), ResizeObserver loop warnings and aborted
+       fetches is ignored, and the same message is never repeated.
+       The box can be tapped to dismiss it. */
     var errBox = document.getElementById('err');
-    function showErr(msg){ errBox.style.display='block'; errBox.textContent = 'Something glitched: ' + msg; }
-    window.addEventListener('error', function(e){ showErr(e.message || 'unknown error'); });
-    window.addEventListener('unhandledrejection', function(e){ showErr(String(e.reason)); });
-    var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var errShown = {};
+    function showErr(msg){
+      msg = String(msg || 'error desconocido');
+      if(errShown[msg]) return; errShown[msg] = true;
+      errBox.style.display = 'block';
+      errBox.textContent = 'Algo falló: ' + msg + ' (toca para cerrar)';
+    }
+    if(errBox) errBox.addEventListener('click', function(){ errBox.style.display = 'none'; });
+    var ERR_NOISE = /^Script error\.?$|ResizeObserver loop|AbortError|The play\(\) request was interrupted|NotAllowedError|chrome-extension:|moz-extension:|safari-extension:/i;
+    function ownSource(file){
+      if(!file) return true; // inline / unknown: treat as ours
+      try{ return new URL(file, location.href).origin === location.origin; }catch(e){ return false; }
+    }
+    window.addEventListener('error', function(e){
+      if(!e || e.target && e.target !== window) return; // resource load errors (handled by the loaders)
+      var m = e.message || '';
+      if(ERR_NOISE.test(m) || !ownSource(e.filename)) return;
+      showErr(m);
+    });
+    window.addEventListener('unhandledrejection', function(e){
+      var r = e && e.reason, m = r && (r.message || String(r)) || '';
+      if(ERR_NOISE.test(m) || (r && r.name === 'AbortError')) return;
+      // Model / decoder fetch failures already fall back to procedural cars
+      if(/\.glb|meshopt|Unable to load|Failed to fetch|LoadFileError|RuntimeError/i.test(m)) return;
+      showErr(m);
+    });
+
+    /* ---- Reduced motion: live, not just read once at load ---------- */
+    var REDUCED = false;
+    (function(){
+      if(!window.matchMedia) return;
+      var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      REDUCED = mq.matches;
+      var onChange = function(ev){ REDUCED = ev.matches; };
+      if(mq.addEventListener) mq.addEventListener('change', onChange);
+      else if(mq.addListener) mq.addListener(onChange);
+    })();
+
+    /* ---- Saved data (localStorage, never throws) -------------------
+       Best score, music / sound / vibration, track, car colour, the
+       graphics quality and whether the first-run tutorial was seen. */
+    var STORE_PREFIX = 'neonHighway.v2.';
+    function loadPref(key, fallback){
+      try{
+        var v = window.localStorage.getItem(STORE_PREFIX + key);
+        if(v === null || v === undefined) return fallback;
+        return JSON.parse(v);
+      }catch(e){ return fallback; }
+    }
+    function savePref(key, value){
+      try{ window.localStorage.setItem(STORE_PREFIX + key, JSON.stringify(value)); }catch(e){}
+    }
+    function fmtNum(n){ return Math.floor(n).toLocaleString('es-MX'); }
+
+    /* ---- Screen-reader announcements (aria-live) ------------------- */
+    var srLiveEl = document.getElementById('srLive');
+    function announce(text){
+      if(!srLiveEl) return;
+      srLiveEl.textContent = '';
+      setTimeout(function(){ srLiveEl.textContent = text; }, 40);
+    }
+
+    /* ---- Haptics (Android / browsers that support it; iOS ignores) - */
+    var hapticsEnabled = loadPref('haptics', true);
+    function buzz(pattern){
+      if(!hapticsEnabled || !navigator.vibrate) return;
+      try{ navigator.vibrate(pattern); }catch(e){}
+    }
 
     /* ================= Loading screen =================
        Shown from the very first paint, like a console game's loading
@@ -40,7 +110,10 @@
       setTimeout(function(){
         if(loadScreenEl) loadScreenEl.classList.add('done');
         var sc = document.getElementById('startCard');
-        if(sc) sc.classList.remove('hidden');
+        if(sc){
+          if(window.nhShowDialog) window.nhShowDialog(sc, document.getElementById('btnStart'));
+          else sc.classList.remove('hidden');
+        }
         document.body.classList.add('is-menu');
         setTimeout(function(){ if(loadScreenEl) loadScreenEl.style.display = 'none'; }, 650);
       }, 320);
@@ -80,11 +153,12 @@
 
     /* ================= Audio (Web Audio synth, created on first tap) ================= */
     var AC = null;
-    var musicEnabled = true, sfxEnabled = true;
+    var musicEnabled = loadPref('music', true), sfxEnabled = loadPref('sfx', true);
+    var MUSIC_VOL = 0.16, MUSIC_DUCK = 0.035;
     var musicGain = null, sfxGain = null;
     function ensureGains(){
       if(!AC) return;
-      if(!musicGain){ try{ musicGain = AC.createGain(); musicGain.gain.value = 0.16; musicGain.connect(AC.destination); }catch(e){} }
+      if(!musicGain){ try{ musicGain = AC.createGain(); musicGain.gain.value = MUSIC_VOL; musicGain.connect(AC.destination); }catch(e){} }
       if(!sfxGain){ try{ sfxGain = AC.createGain(); sfxGain.gain.value = 1; sfxGain.connect(AC.destination); }catch(e){} }
     }
     function audio(){
@@ -237,6 +311,18 @@
       musicOn = false;
       if(musicTimer){ clearInterval(musicTimer); musicTimer = null; }
     }
+    /* Pause ducks the music instead of cutting it: it drops to a soft
+       background level while the pause card is up and comes back up
+       smoothly on resume. */
+    function duckMusic(ducked){
+      if(!AC || !musicGain) return;
+      try{
+        var t = AC.currentTime;
+        musicGain.gain.cancelScheduledValues(t);
+        musicGain.gain.setValueAtTime(musicGain.gain.value, t);
+        musicGain.gain.linearRampToValueAtTime(ducked ? MUSIC_DUCK : MUSIC_VOL, t + 0.35);
+      }catch(e){}
+    }
     function sfx(name){
       if(!sfxEnabled) return;
       if(name==='battery'){ tone(540,.10,'square',.06,1180); setTimeout(function(){ tone(1180,.13,'sine',.12); },50); setTimeout(function(){ tone(1560,.16,'sine',.10); },105); }
@@ -263,7 +349,9 @@
     var invincibleUntil = 0, shake = 0, elapsed = 0, energySurge = 0, thrusterBoost = 0;
     var deathTimer = 0; // counts up while state === 'dying' (final explosion)
     var heroDestroyed = false; // wreck hidden after the final explosion (see setHeroDestroyed)
-    var sessionBest = 0;
+    var bestScore = Math.max(0, Math.floor(Number(loadPref('best', 0)) || 0)); // persisted record
+    var gameTime = 0;   // seconds of actual play (advances only while playing)
+    var runTime = 0;    // seconds since this run started (drives the difficulty ramp)
 
     var scoreEl = document.getElementById('scoreVal');
     var batteryEl = document.getElementById('batteryVal');
@@ -278,21 +366,64 @@
     var toggleMusicEl = document.getElementById('toggleMusic');
     var toggleSfxEl = document.getElementById('toggleSfx');
     var LIFE_CAR_SVG = '<svg viewBox="0 0 36 18" aria-hidden="true"><path d="M1.5 12.2c3.8-.5 5.8-1 7.6-2.9C10.7 7.6 12.4 6 16.2 6c3.4 0 5.4 1.1 6.9 2.5 1 1 2.3 1.6 4.2 1.9 3 .4 5.2.9 5.2 2v1.4c0 .5-.4.9-.9.9h-2.1a4.6 4.6 0 0 1-9 0H15a4.6 4.6 0 0 1-9 0H2.4c-.5 0-.9-.4-.9-.9v-1.6z"/><circle cx="10.5" cy="14.6" r="2.3" fill="#0b1220"/><circle cx="25.5" cy="14.6" r="2.3" fill="#0b1220"/><path d="M13.2 8.6c.8-.9 1.7-1.3 3-1.3 1.5 0 2.6.5 3.6 1.4l.7.7h-7.9l.6-.8z" fill="#bfe9ff" opacity=".9"/></svg>';
-    function updateHUD(){
-      scoreEl.textContent = Math.floor(score).toLocaleString('en-US');
-      batteryEl.textContent = '⚡ ' + batteryCount;
+    /* HUD: the DOM is only touched when a shown value actually changes
+       (it used to rebuild the three life icons with innerHTML on every
+       frame). The life icons are built once and toggled by class. */
+    var speedValEl = document.getElementById('speedVal');
+    var hudLast = { score: -1, batt: -1, lives: -1, pct: -1, kmh: -1 };
+    var lifeEls = [];
+    (function buildLives(){
       var h = '';
-      for(var i=0;i<3;i++) h += '<span class="life-car' + (i < lives ? '' : ' lost') + '">' + LIFE_CAR_SVG + '</span>';
+      for(var i=0;i<3;i++) h += '<span class="life-car">' + LIFE_CAR_SVG + '</span>';
       heartsEl.innerHTML = h;
+      lifeEls = heartsEl.querySelectorAll('.life-car');
+    })();
+    function updateHUD(force){
+      var s = Math.floor(score);
+      if(force || s !== hudLast.score){ hudLast.score = s; scoreEl.textContent = fmtNum(s); }
+      if(force || batteryCount !== hudLast.batt){ hudLast.batt = batteryCount; batteryEl.textContent = '⚡ ' + batteryCount; }
+      if(force || lives !== hudLast.lives){
+        hudLast.lives = lives;
+        for(var i=0;i<lifeEls.length;i++) lifeEls[i].classList.toggle('lost', i >= lives);
+      }
       var pct = 12 + ((speed - BASE_SPEED) / (TURBO_SPEED - BASE_SPEED)) * 88;
-      speedFill.style.width = Math.max(8, Math.min(100, pct)) + '%';
+      pct = Math.round(Math.max(8, Math.min(100, pct)) * 2) / 2;
+      if(force || pct !== hudLast.pct){ hudLast.pct = pct; speedFill.style.width = pct + '%'; }
+      var kmh = Math.round(speed * 4.2);
+      if(speedValEl && (force || kmh !== hudLast.kmh)){ hudLast.kmh = kmh; speedValEl.textContent = kmh; }
     }
-    updateHUD(); // populate lives/score even before the engine boots
+    updateHUD(true); // populate lives/score even before the engine boots
+
+    /* ================= Graphics quality =================
+       Three presets (Baja / Media / Alta) plus Auto. Auto picks a
+       starting preset for the device and, if the frame rate stays low
+       even at the lowest render scale, steps down one preset by itself.
+       A manual pick is respected and only the render scale adapts. */
+    var QUALITY = {
+      baja:  { label: 'Baja',  dpr: 1,    maxScale: 1.6,  shadows: false, shadowSize: 512,  msaa: 1, bloom: false, glow: false, glowKernel: 8,  sharpen: false, water: 0 },
+      media: { label: 'Media', dpr: 1.5,  maxScale: 1.4,  shadows: true,  shadowSize: 1024, msaa: 2, bloom: true,  glow: true,  glowKernel: 12, sharpen: true, water: 1 },
+      alta:  { label: 'Alta',  dpr: 2,    maxScale: 1.22, shadows: true,  shadowSize: 2048, msaa: 4, bloom: true,  glow: true,  glowKernel: 20, sharpen: true, water: 2 }
+    };
+    var QUALITY_ORDER = ['baja', 'media', 'alta'];
+    var qualityChoice = loadPref('quality', 'auto'); // auto | baja | media | alta
+    if(qualityChoice !== 'auto' && !QUALITY[qualityChoice]) qualityChoice = 'auto';
+    var qualityActive = 'alta';
+    function autoQualityGuess(){
+      var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      var mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
+      var ua = navigator.userAgent || '';
+      var apple = /iPhone|iPad|Macintosh/.test(ua);
+      if(!coarse) return 'alta';                 // desktops / laptops
+      if(apple) return 'alta';                   // recent iPhones carry the full look; Auto steps down if not
+      if((mem && mem < 4) || (cores && cores <= 4)) return 'baja';
+      if(mem && mem < 6) return 'media';
+      return 'media';
+    }
 
     /* ============ Babylon engine & scene (booted right after first paint,
        so the menu and HUD are interactive while the engine warms up) ====== */
     function boot(){
-    if(typeof BABYLON === 'undefined' || typeof BABYLON.Engine !== 'function'){ showErr('Babylon.js failed to load.'); bootReady = true; return; }
+    if(typeof BABYLON === 'undefined' || typeof BABYLON.Engine !== 'function'){ showErr('No se pudo cargar el motor 3D (Babylon.js).'); bootReady = true; return; }
     var canvas = document.getElementById('renderCanvas');
     var engine = null;
     try{
@@ -303,7 +434,10 @@
       try{ engine = new BABYLON.Engine(canvas, true); }
       catch(engineErr2){ showErr('WebGL no disponible: ' + (engineErr2.message || engineErr2)); bootReady = true; return; }
     }
-    var dprCap = Math.min(window.devicePixelRatio || 1, 2);
+    // Self-hosted meshopt decoder for the compressed .glb models (the
+    // Babylon default would fetch it from the Babylon CDN).
+    try{ if(BABYLON.MeshoptCompression) BABYLON.MeshoptCompression.Configuration = { decoder: { url: 'assets/vendor/meshopt_decoder.js' } }; }catch(e){}
+    var dprCap = Math.min(window.devicePixelRatio || 1, 2); // reset by applyQuality()
     engine.setHardwareScalingLevel(1 / dprCap);
     /* Sharpness at grazing angles: the road, the tower windows and the
        cars ahead are mostly seen almost edge-on, where the default 4x
@@ -324,7 +458,11 @@
         SOFTWARE_GL = /swiftshader|llvmpipe|softpipe|software/i.test(rStr);
       }
     }catch(e){ SOFTWARE_GL = false; }
+    // ?gpu=1 forces the GPU path (used to test the full presets in a
+    // headless browser that only has a software rasterizer).
+    if(/[?&]gpu=1\b/.test(location.search)) SOFTWARE_GL = false;
     if(SOFTWARE_GL) engine.setHardwareScalingLevel(2.2);
+    qualityActive = SOFTWARE_GL ? 'baja' : (qualityChoice === 'auto' ? autoQualityGuess() : qualityChoice);
     var scene = new BABYLON.Scene(engine);
     scene.clearColor = new BABYLON.Color4(0.016, 0.024, 0.06, 1);
     scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
@@ -371,8 +509,11 @@
         }
         g.globalAlpha = 1;
         var url = cv.toDataURL('image/png');
-        if(BABYLON.EquirectangularCubeTexture){
-          var env = new BABYLON.EquirectangularCubeTexture(url, scene, 512);
+        // (The class is EquiRectangularCubeTexture with a capital R; the
+        // old lowercase check never matched, so the paint never got
+        // these neon reflections.)
+        if(BABYLON.EquiRectangularCubeTexture){
+          var env = new BABYLON.EquiRectangularCubeTexture(url, scene, 256);
           scene.environmentTexture = env;
           scene.environmentIntensity = 0.68;
         }
@@ -389,7 +530,7 @@
     moon.intensity = 1.42; moon.diffuse = new BABYLON.Color3(0.82, 0.88, 1.0); moon.specular = new BABYLON.Color3(1.0, 1.0, 1.0);
     moon.shadowMinZ = 1; moon.shadowMaxZ = 190;
     moon.orthoLeft = -34; moon.orthoRight = 34; moon.orthoTop = 95; moon.orthoBottom = -25;
-    var shadows = new BABYLON.ShadowGenerator(2048, moon);
+    var shadows = new BABYLON.ShadowGenerator(QUALITY[qualityActive].shadowSize, moon);
     shadows.useBlurExponentialShadowMap = true; shadows.blurKernel = 12; shadows.bias = 0.0004; shadows.normalBias = 0.02;
     shadows.setDarkness(0.42); shadows.setTransparencyShadow(true);
     if(SOFTWARE_GL) scene.shadowsEnabled = false;
@@ -427,6 +568,59 @@
         glow.intensity = 0.42;
       }catch(e){ glow = null; }
     }
+
+    /* Apply a quality preset live: render resolution, shadows (on/off
+       and map size), MSAA, bloom, glow and sharpen. */
+    var scaleLevel = 1 / dprCap, scaleTimer = 0, scaleFrames = 0, slowWindows = 0, fastWindows = 0;
+    function applyQuality(key){
+      var q = QUALITY[key] || QUALITY.alta;
+      qualityActive = key;
+      dprCap = Math.min(window.devicePixelRatio || 1, q.dpr);
+      if(SOFTWARE_GL){ scaleLevel = 2.2; }
+      else { scaleLevel = 1 / dprCap; }
+      engine.setHardwareScalingLevel(scaleLevel);
+      scaleTimer = 0; scaleFrames = 0; slowWindows = 0; fastWindows = 0;
+      scene.shadowsEnabled = q.shadows && !SOFTWARE_GL;
+      try{
+        var sm = shadows.getShadowMap();
+        if(sm && sm.getSize().width !== q.shadowSize) sm.resize(q.shadowSize);
+        shadows.blurKernel = q.shadowSize >= 2048 ? 12 : 6;
+      }catch(e){}
+      if(pipeline){
+        try{
+          pipeline.samples = q.msaa;
+          pipeline.bloomEnabled = q.bloom;
+          pipeline.sharpenEnabled = q.sharpen;
+        }catch(e){}
+      }
+      if(glow){
+        try{ glow.isEnabled = q.glow; glow.blurKernelSize = q.glowKernel; }catch(e){}
+      }
+      if(typeof applyCoastQuality === 'function') applyCoastQuality();
+      syncQualityUI();
+    }
+    function syncQualityUI(){
+      var btns = document.querySelectorAll('.quality-opt');
+      for(var i=0;i<btns.length;i++){
+        var on = btns[i].getAttribute('data-quality') === qualityChoice;
+        btns[i].classList.toggle('active', on);
+        btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      var lbl = document.querySelectorAll('[data-quality-name]');
+      var txt = qualityChoice === 'auto' ? 'Auto · ' + QUALITY[qualityActive].label : QUALITY[qualityActive].label;
+      for(var j=0;j<lbl.length;j++) lbl[j].textContent = txt;
+    }
+    function setQualityChoice(choice){
+      qualityChoice = choice;
+      savePref('quality', choice);
+      applyQuality(SOFTWARE_GL ? 'baja' : (choice === 'auto' ? autoQualityGuess() : choice));
+    }
+    (function bindQuality(){
+      var btns = document.querySelectorAll('.quality-opt');
+      for(var i=0;i<btns.length;i++){
+        (function(btn){ btn.addEventListener('click', function(){ setQualityChoice(btn.getAttribute('data-quality')); }); })(btns[i]);
+      }
+    })();
 
     /* Soft round sprite texture for particles */
     function dotTexture(){
@@ -538,7 +732,7 @@
     /* Sky dome painted on a canvas: gradient, stars, moon. One texture
        is generated per track (night / sunset / day) and cached, so
        switching tracks just swaps the texture on the same dome. */
-    var skyMatRef = null;
+    var skyMatRef = null, skyMeshRef = null;
     var skyTexCache = {};
     function makeSkyTexture(key){
       if(skyTexCache[key]) return skyTexCache[key];
@@ -611,7 +805,7 @@
       sm.emissiveTexture = tex; sm.emissiveColor = new BABYLON.Color3(1, 1, 1); sm.diffuseColor = new BABYLON.Color3(0, 0, 0);
       sm.backFaceCulling = false; sm.disableLighting = true; sm.fog = false;
       sky.material = sm; sky.isPickable = false; sky.infiniteDistance = true;
-      skyMatRef = sm;
+      skyMatRef = sm; skyMeshRef = sky;
     })();
 
     /* Ground far plane */
@@ -621,6 +815,7 @@
     farGround.material = farGroundMatRef;
     farGround.receiveShadows = true;
     var roadMatRef = null, shoulderMatRef = null, edgeMatLRef = null, edgeMatRRef = null;
+    var shoulderMeshes = [];
 
     /* Road: asphalt with procedural grain texture */
     (function buildRoad(){
@@ -656,6 +851,7 @@
       [-9.9, 9.9].forEach(function(x){
         var s = BABYLON.MeshBuilder.CreateGround('shoulder', { width: 10.6, height: 250 }, scene);
         s.position.set(x, -0.01, 95); s.material = shMat; s.receiveShadows = true;
+        shoulderMeshes.push(s);
       });
       // glowing edge lines
       var edgeMatL = stdMat('edgeL', { color: '#062a33', emissive: '#22d3ee' });
@@ -916,6 +1112,285 @@
         desertNear.push(rock);
       }
     })();
+
+    /* ================= Costa Azul scenery (only on that track) =================
+       Daytime causeway over the open sea, built to match the reference
+       photo: pale hazy horizon, light-blue sky with soft white clouds,
+       deep-blue ocean to the horizon on both sides, a long straight
+       bridge with grey metal guardrails and red-and-white striped
+       bollards just outside them. Everything is created lazily the
+       first time the track is picked, so the other two tracks pay
+       nothing for it. Design notes:
+       - Sky = one big textured PLANE that follows the camera (a sphere
+         dome showed a flat grey under software GL, a plane is robust).
+         Its bottom edge is the same pale haze as the linear fog.
+       - Ocean = a huge ground plane below the bridge; its tileable wave
+         texture scrolls with the road (static world => speed feel) and,
+         on Media/Alta, a second transparent shimmer layer drifts across
+         it. Linear fog fades it into the horizon haze.
+       - Guardrail posts and bollards are THIN INSTANCES (one draw call
+         each) inside a mesh that slides back and wraps every spacing, so
+         the rows scroll forever without moving hundreds of meshes.
+       - Road/edges/dashes/rails are extended out to the fog distance so
+         the bridge never visibly ends in the water. */
+    var COAST_HAZE = '#eef7fd';
+    var coastBuilt = false, coastOn = false;
+    var coastNodes = [];            // everything to toggle with the track
+    var oceanMat = null, oceanTexRef = null, shimmerMat = null, shimmerNode = null, shimmerTex = null;
+    var coastSkyPlane = null, coastSkyTex = null;
+    var coastAsphalt = null, originalAsphalt = null;
+    var coastPostRow = null, coastBollardRow = null, coastDashRow = null;
+    var coastPostS = 0, coastBollS = 0;
+    var COAST_TILE = 64, COAST_POST_SP = 4, COAST_BOLL_SP = 8, COAST_FAR = 560;
+    function mulberry32(a){
+      return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    }
+    function coastSkyTexture(){
+      var W = 2048, H = 1024, YH = 973; // YH: canvas row of the true horizon
+      var dt = new BABYLON.DynamicTexture('coastSky', { width: W, height: H }, scene, false);
+      dt.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE; dt.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+      var g = dt.getContext();
+      var gr = g.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, '#1d6bcb'); gr.addColorStop(0.30, '#3a8fe0'); gr.addColorStop(0.55, '#5fabf0');
+      gr.addColorStop(0.70, '#8cc6f6'); gr.addColorStop(0.82, '#bcddf9'); gr.addColorStop(0.90, '#dcf0fc');
+      gr.addColorStop(YH / H - 0.006, '#ecf6fd'); gr.addColorStop(YH / H, COAST_HAZE); gr.addColorStop(1, COAST_HAZE);
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      var rnd = mulberry32(20261206);
+      function puff(cx, cy, rx, ry, a){
+        var xs = [cx]; if(cx < rx) xs.push(cx + W); if(cx > W - rx) xs.push(cx - W);
+        for(var q = 0; q < xs.length; q++){
+          g.save(); g.translate(xs[q], cy); g.scale(1, ry / rx);
+          var rg = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+          rg.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+          rg.addColorStop(0.45, 'rgba(255,255,255,' + (a * 0.55) + ')');
+          rg.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = rg; g.beginPath(); g.arc(0, 0, rx, 0, 6.2832); g.fill(); g.restore();
+        }
+      }
+      var i, j, n, cx, cy, k;
+      // wispy streaks: long, very flat strands in loose bands
+      for(i = 0; i < 46; i++){
+        cx = rnd() * W; cy = 640 + Math.pow(rnd(), 0.8) * 270; n = 4 + Math.floor(rnd() * 6);
+        var flat = 0.07 + rnd() * 0.08, sc = 0.5 + (cy - 600) / 380;
+        for(j = 0; j < n; j++) puff(cx + j * (50 + rnd() * 40) * sc, cy + (rnd() - 0.5) * 14, (46 + rnd() * 80) * sc, (46 + rnd() * 80) * sc * flat, 0.22 + rnd() * 0.32);
+      }
+      // low soft banks hugging the horizon (they melt into the haze)
+      for(i = 0; i < 34; i++){
+        cx = rnd() * W; cy = 890 + rnd() * 70;
+        puff(cx, cy, 70 + rnd() * 130, (70 + rnd() * 130) * 0.2, 0.35 + rnd() * 0.35);
+      }
+      // a few bigger soft cumulus higher up
+      for(i = 0; i < 12; i++){
+        cx = rnd() * W; cy = 700 + rnd() * 130; n = 3 + Math.floor(rnd() * 3);
+        for(j = 0; j < n; j++) puff(cx + j * 46 + rnd() * 20, cy + (rnd() - 0.5) * 16, 60 + rnd() * 50, (60 + rnd() * 50) * 0.3, 0.28 + rnd() * 0.22);
+      }
+      dt.update();
+      return dt;
+    }
+    function coastOceanTexture(){
+      var S = 512;
+      var dt = new BABYLON.DynamicTexture('oceanTex', { width: S, height: S }, scene, true);
+      dt.wrapU = dt.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+      var g = dt.getContext(), rnd = mulberry32(777), i, x, y, len, a;
+      g.fillStyle = '#0f62c4'; g.fillRect(0, 0, S, S);
+      for(i = 0; i < 46; i++){ // broad swells: slightly lighter / darker patches
+        x = rnd() * S; y = rnd() * S; var rr = 50 + rnd() * 90, lighter = rnd() < 0.5;
+        var gg = g.createRadialGradient(x, y, 0, x, y, rr);
+        gg.addColorStop(0, lighter ? 'rgba(60,160,240,.26)' : 'rgba(0,40,110,.22)'); gg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gg;
+        for(var ox = -S; ox <= S; ox += S) for(var oy = -S; oy <= S; oy += S) if(x + ox > -rr && x + ox < S + rr && y + oy > -rr && y + oy < S + rr){ g.save(); g.translate(ox, oy); g.beginPath(); g.arc(x, y, rr, 0, 6.2832); g.fill(); g.restore(); }
+      }
+      function streak(x, y, len, h, col){
+        g.fillStyle = col;
+        g.fillRect(x, y, len, h);
+        if(x + len > S) g.fillRect(x - S, y, len, h);
+      }
+      for(i = 0; i < 1500; i++){ // wave crests (light) and troughs (dark)
+        x = rnd() * S; y = rnd() * S; len = 8 + rnd() * 30; a = 0.07 + rnd() * 0.2;
+        if(rnd() < 0.62) streak(x, y, len, 1 + rnd() * 1.4, 'rgba(150,210,255,' + a + ')');
+        else streak(x, y, len, 1 + rnd() * 1.8, 'rgba(0,30,95,' + (a + 0.06) + ')');
+      }
+      for(i = 0; i < 280; i++){ // sun glints
+        x = rnd() * S; y = rnd() * S;
+        g.fillStyle = 'rgba(255,255,255,' + (0.3 + rnd() * 0.45) + ')'; g.fillRect(x, y, 1 + rnd() * 1.4, 1);
+      }
+      dt.update();
+      return dt;
+    }
+    function coastShimmerTexture(){
+      var S = 512;
+      var dt = new BABYLON.DynamicTexture('shimmerTex', { width: S, height: S }, scene, true);
+      dt.hasAlpha = true; dt.wrapU = dt.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+      var g = dt.getContext(), rnd = mulberry32(4242), i, x, y;
+      g.clearRect(0, 0, S, S);
+      for(i = 0; i < 520; i++){
+        x = rnd() * S; y = rnd() * S; var len = 6 + rnd() * 22;
+        g.fillStyle = 'rgba(255,255,255,' + (0.1 + rnd() * 0.3) + ')';
+        g.fillRect(x, y, len, 1 + rnd());
+        if(x + len > S) g.fillRect(x - S, y, len, 1 + rnd());
+      }
+      for(i = 0; i < 220; i++){
+        x = rnd() * S; y = rnd() * S;
+        g.fillStyle = 'rgba(255,255,255,' + (0.35 + rnd() * 0.45) + ')'; g.fillRect(x, y, 1.5, 1.2);
+      }
+      dt.update();
+      return dt;
+    }
+    function coastAsphaltTexture(){
+      var dt = new BABYLON.DynamicTexture('coastAsphalt', { width: 512, height: 512 }, scene, true);
+      dt.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE; dt.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+      var g = dt.getContext(), rnd = mulberry32(99), i, v;
+      g.fillStyle = '#3a3d42'; g.fillRect(0, 0, 512, 512);
+      for(i = 0; i < 11000; i++){ v = 40 + rnd() * 40; g.fillStyle = 'rgb(' + v + ',' + (v + 2) + ',' + (v + 6) + ')'; g.fillRect(rnd() * 512, rnd() * 512, 1.8, 1.8); }
+      for(i = 0; i < 1100; i++){ v = 120 + rnd() * 90; g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 6) + ',.5)'; g.fillRect(rnd() * 512, rnd() * 512, 1.1, 1.1); }
+      g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(104, 0, 52, 512); g.fillRect(356, 0, 52, 512);
+      dt.update();
+      dt.uScale = 1; dt.vScale = 26;
+      return dt;
+    }
+    function coastThin(mesh, matrices){ // matrices: flat array of [x,y,z] triplets
+      var n = matrices.length / 3, buf = new Float32Array(n * 16);
+      for(var i = 0; i < n; i++){
+        var o = i * 16;
+        buf[o] = 1; buf[o + 5] = 1; buf[o + 10] = 1; buf[o + 15] = 1;
+        buf[o + 12] = matrices[i * 3]; buf[o + 13] = matrices[i * 3 + 1]; buf[o + 14] = matrices[i * 3 + 2];
+      }
+      mesh.thinInstanceSetBuffer('matrix', buf, 16, true);
+      mesh.alwaysSelectAsActiveMesh = true; mesh.isPickable = false;
+    }
+    function coastKeepHeroLightsOff(mesh){
+      try{
+        if(heroKey && heroKey.excludedMeshes) heroKey.excludedMeshes.push(mesh);
+        for(var q = 0; q < headlightSpots.length; q++) headlightSpots[q].excludedMeshes.push(mesh);
+      }catch(e){}
+    }
+    function ensureCoast(){
+      if(coastBuilt) return;
+      coastBuilt = true;
+      function add(mesh, noHeroLight){ coastNodes.push(mesh); mesh.isPickable = false; mesh.setEnabled(false); if(noHeroLight !== false) coastKeepHeroLightsOff(mesh); return mesh; }
+      // Sky plane (follows the camera each frame, see coastFrame)
+      coastSkyTex = coastSkyTexture();
+      var skyM = new BABYLON.StandardMaterial('coastSkyMat', scene);
+      skyM.diffuseTexture = coastSkyTex; skyM.emissiveColor = new BABYLON.Color3(1, 1, 1); // (unlit via diffuse map + white emissive: an emissive MAP rendered flat white here) skyM.diffuseColor = new BABYLON.Color3(0, 0, 0);
+      skyM.specularColor = new BABYLON.Color3(0, 0, 0); skyM.disableLighting = true; skyM.backFaceCulling = false; skyM.fogEnabled = false;
+      coastSkyPlane = BABYLON.MeshBuilder.CreatePlane('coastSky', { width: 2800, height: 1200 }, scene);
+      coastSkyPlane.material = skyM; add(coastSkyPlane, false);
+      // Ocean + shimmer
+      oceanTexRef = coastOceanTexture();
+      oceanTexRef.uScale = oceanTexRef.vScale = 1800 / COAST_TILE;
+      oceanMat = new BABYLON.StandardMaterial('oceanMat', scene);
+      oceanMat.diffuseTexture = oceanTexRef; oceanMat.specularColor = new BABYLON.Color3(0.18, 0.26, 0.36); oceanMat.specularPower = 60;
+      var ocean = BABYLON.MeshBuilder.CreateGround('ocean', { width: 1800, height: 1800, subdivisions: 1 }, scene);
+      ocean.position.set(0, -6, 500); ocean.material = oceanMat; add(ocean);
+      shimmerTex = coastShimmerTexture();
+      shimmerTex.uScale = shimmerTex.vScale = 1800 / (COAST_TILE * 0.7);
+      shimmerMat = new BABYLON.StandardMaterial('shimmerMat', scene);
+      shimmerMat.diffuseTexture = shimmerTex; shimmerMat.useAlphaFromDiffuseTexture = true;
+      shimmerMat.disableLighting = true; shimmerMat.emissiveColor = new BABYLON.Color3(0, 0, 0); shimmerMat.diffuseColor = new BABYLON.Color3(1, 1, 1);
+      shimmerMat.specularColor = new BABYLON.Color3(0, 0, 0); shimmerMat.backFaceCulling = false; shimmerMat.zOffset = -4;
+      shimmerNode = BABYLON.MeshBuilder.CreateGround('oceanShimmer', { width: 1800, height: 1800, subdivisions: 1 }, scene);
+      shimmerNode.position.set(0, -5.95, 500); shimmerNode.material = shimmerMat; add(shimmerNode);
+      // Bridge deck, kerbs, rails
+      var concrete = stdMat('coastConcrete', { color: '#8c9298', specular: '#222222' });
+      var deck = BABYLON.MeshBuilder.CreateBox('coastDeck', { width: 12.6, height: 2.6, depth: 900 }, scene);
+      deck.position.set(0, -1.32, 330); deck.material = concrete; add(deck);
+      var underside = stdMat('coastDeckEdge', { color: '#737a82', specular: '#111111' });
+      [-1, 1].forEach(function(s){
+        var kerb = BABYLON.MeshBuilder.CreateBox('coastKerb', { width: 0.64, height: 0.2, depth: 640 }, scene);
+        kerb.position.set(s * 5.3, 0.1, 290); kerb.material = concrete; add(kerb);
+        var fascia = BABYLON.MeshBuilder.CreateBox('coastFascia', { width: 0.5, height: 0.35, depth: 640 }, scene);
+        fascia.position.set(s * 6.05, 0.0, 290); fascia.material = underside; add(fascia);
+        // W-beam + top tube: light galvanised steel
+        var steel = stdMat('coastSteel', { color: '#c9ced3', specular: '#d8dde2', specPower: 48 });
+        var beam = BABYLON.MeshBuilder.CreateBox('coastRail', { width: 0.07, height: 0.3, depth: 640 }, scene);
+        beam.position.set(s * 5.22, 0.55, 290); beam.material = steel; add(beam);
+        var tube = BABYLON.MeshBuilder.CreateBox('coastRail', { width: 0.09, height: 0.09, depth: 640 }, scene);
+        tube.position.set(s * 5.22, 0.86, 290); tube.material = steel; add(tube);
+        // extended edge line beyond the base road's far end (z=220)
+        for(var e = 0; e < 2; e++){
+          var es = BABYLON.MeshBuilder.CreateBox('coastEdgeExt', { width: 0.14, height: 0.03, depth: 250 }, scene);
+          es.position.set(s * 4.85, 0.015, 345 + e * 250); es.material = s < 0 ? edgeMatLRef : edgeMatRRef; add(es);
+        }
+      });
+      // extended asphalt (same material as the road) out to the fog distance
+      for(var re = 0; re < 2; re++){
+        var rx = BABYLON.MeshBuilder.CreateGround('coastRoadExt', { width: 9.6, height: 250 }, scene);
+        rx.position.set(0, 0, 345 + re * 250); rx.material = roadMatRef; add(rx);
+      }
+      // Guardrail posts (thin instances): one mesh, both sides
+      var postMat = stdMat('coastPost', { color: '#b7bdc3', specular: '#c8cdd2', specPower: 40 });
+      var posts = BABYLON.MeshBuilder.CreateBox('coastPost', { width: 0.12, height: 0.78, depth: 0.12 }, scene);
+      posts.material = postMat; posts.position.y = 0.2 + 0.375;
+      var pn = Math.ceil((COAST_FAR + 24) / COAST_POST_SP), parr = [];
+      for(var pi = 0; pi < pn; pi++){ var pz = -20 + pi * COAST_POST_SP; parr.push(-5.22, 0, pz, 5.22, 0, pz); }
+      coastThin(posts, parr); coastPostRow = add(posts);
+      // Red-and-white striped bollards: one merged mesh with vertex colours
+      var white = new BABYLON.Color4(0.96, 0.96, 0.96, 1), red = new BABYLON.Color4(0.86, 0.1, 0.1, 1);
+      function colBox(name, w, h, d, y, c){
+        var b = BABYLON.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d, faceColors: [c, c, c, c, c, c] }, scene);
+        b.position.y = y; return b;
+      }
+      var parts = [colBox('b0', 0.26, 1.0, 0.26, 0.5, white), colBox('b1', 0.275, 0.2, 0.275, 0.2, red), colBox('b2', 0.275, 0.2, 0.275, 0.6, red)];
+      var boll = BABYLON.Mesh.MergeMeshes(parts, true, true);
+      boll.name = 'coastBollard';
+      var bollMat = new BABYLON.StandardMaterial('coastBollardMat', scene);
+      bollMat.diffuseColor = new BABYLON.Color3(1, 1, 1); bollMat.specularColor = new BABYLON.Color3(0.25, 0.25, 0.25); bollMat.specularPower = 30;
+      boll.material = bollMat; boll.position.y = 0.0;
+      var bn = Math.ceil((COAST_FAR + 24) / COAST_BOLL_SP), barr = [];
+      for(var bi = 0; bi < bn; bi++){ var bz = -20 + bi * COAST_BOLL_SP; barr.push(-5.95, 0.2, bz, 5.95, 0.2, bz); }
+      coastThin(boll, barr); coastBollardRow = add(boll);
+      // Extra lane-dash row so the white dashes run on towards the horizon
+      var dashExt = BABYLON.MeshBuilder.CreateBox('coastDash', { width: 0.15, height: 0.025, depth: 2.3 }, scene);
+      dashExt.material = dashMat; dashExt.position.y = 0.013;
+      var darr = [];
+      for(var di = 24; di < 105; di++){ darr.push(-1.2, 0, di * 5, 1.2, 0, di * 5); }
+      coastThin(dashExt, darr); coastDashRow = add(dashExt);
+      // frame hook: keep the sky glued to the camera (before every render)
+      scene.onBeforeRenderObservable.add(function(){
+        if(!coastOn) return;
+        coastSkyPlane.position.set(camera.position.x, camera.position.y + 540, camera.position.z + 560);
+      });
+    }
+    function coastQualityLevel(){ var q = QUALITY[qualityActive] || QUALITY.alta; return q.water || 0; }
+    function applyCoastQuality(){
+      if(!coastBuilt) return;
+      var w = coastQualityLevel();
+      shimmerNode.setEnabled(coastOn && w >= 1);
+    }
+    function applyCoast(on){
+      if(on) ensureCoast();
+      coastOn = on;
+      if(!coastBuilt) return;
+      for(var i = 0; i < coastNodes.length; i++) coastNodes[i].setEnabled(on);
+      if(on){
+        if(!coastAsphalt) coastAsphalt = coastAsphaltTexture();
+        if(!originalAsphalt) originalAsphalt = roadMatRef.diffuseTexture;
+        roadMatRef.diffuseTexture = coastAsphalt;
+        roadMatRef.specularColor.set(0.3, 0.3, 0.32);
+      } else if(originalAsphalt){
+        roadMatRef.diffuseTexture = originalAsphalt;
+        roadMatRef.specularColor.set(0.16, 0.22, 0.32);
+      }
+      applyCoastQuality();
+    }
+    /* Per-frame scroll for the coast set (called from step with the road's moveZ) */
+    function coastScroll(moveZ, dt){
+      var w = coastQualityLevel();
+      oceanTexRef.vOffset = (oceanTexRef.vOffset + moveZ / COAST_TILE) % 1;
+      oceanTexRef.uOffset = (oceanTexRef.uOffset + dt * 0.0012) % 1;
+      if(w >= 1){
+        shimmerTex.vOffset = (shimmerTex.vOffset + moveZ / (COAST_TILE * 0.7) * 1.15) % 1;
+        shimmerTex.uOffset = (shimmerTex.uOffset - dt * 0.004) % 1;
+      }
+      if(w >= 1) coastSkyTex.uOffset = (coastSkyTex.uOffset + dt * 0.00035) % 1; // clouds drift
+      coastPostS = (coastPostS + moveZ) % COAST_POST_SP;
+      coastPostRow.position.z = -coastPostS;
+      coastBollS = (coastBollS + moveZ) % COAST_BOLL_SP;
+      coastBollardRow.position.z = -coastBollS;
+      // keep the extra dashes in phase with the pooled ones (period 5 m)
+      var ph = ((dashes[0].position.z % 5) + 5) % 5;
+      coastDashRow.position.z = ph;
+    }
 
     /* Overhead gantry arches — burn cyan → red as turbo spools (signature
        of the original). Each arch is a HALF circle whose diameter is the
@@ -1242,7 +1717,7 @@
     
     (function loadUserCar(){
       if(!BABYLON.SceneLoader || !BABYLON.SceneLoader.LoadAssetContainerAsync) return;
-      BABYLON.SceneLoader.LoadAssetContainerAsync('assets/models/', 'superdeportivo_blanco.glb', scene).then(function(container){
+      BABYLON.SceneLoader.LoadAssetContainerAsync('assets/models/', 'superdeportivo.glb', scene).then(function(container){
         try{
           container.addAllToScene();
           var orient = new BABYLON.TransformNode('glbOrient', scene);
@@ -1369,7 +1844,8 @@
         edgeL: '#22d3ee', edgeLScale: 0.62, edgeLDiff: '#062a33', edgeR: '#f472b6', edgeRScale: 0.55, edgeRDiff: '#33062a',
         dash: '#cfe8f5', dashScale: 0.42, ring: [0.06, 0.52, 0.62],
         bldgDiff: [0.42, 0.46, 0.6], bldgEm: [0.5, 0.5, 0.55],
-        signScale: 1.6, lamp: [1.15, 0.88, 0.48], streak: [0.35, 0.6, 0.72]
+        signScale: 1.6, lamp: [1.15, 0.88, 0.48], streak: [0.35, 0.6, 0.72],
+        vig: [0.55, 0.01, 0.02, 0.06], glow: 0.42
       },
       desert: {
         clear: '#1c0d12', fog: '#4a2118', fogDensity: 0.0031, exposure: 1.08, env: 0.72,
@@ -1380,18 +1856,24 @@
         edgeL: '#e8c96a', edgeLScale: 0.22, edgeLDiff: '#7d5f36', edgeR: '#f2ead8', edgeRScale: 0.22, edgeRDiff: '#7d5f36',
         dash: '#f5eedd', dashScale: 0.34, ring: [0.55, 0.34, 0.15],
         bldgDiff: [0.5, 0.36, 0.26], bldgEm: [0.34, 0.26, 0.2],
-        signScale: 1.2, lamp: [1.2, 0.75, 0.35], streak: [0.8, 0.5, 0.25]
+        signScale: 1.2, lamp: [1.2, 0.75, 0.35], streak: [0.8, 0.5, 0.25],
+        vig: [0.55, 0.01, 0.02, 0.06], glow: 0.42
       },
+      /* Costa Azul · Día: bright, natural daylight over the open sea.
+         Clear/fog are the same pale horizon haze as the sky's lower edge;
+         fog is LINEAR (fogLin) so the blue ocean stays rich near the
+         bridge and only melts into the haze near the horizon. */
       coast: {
-        clear: '#0d3a5c', fog: '#9fd4ee', fogDensity: 0.0021, exposure: 1.06, env: 0.92,
-        hemiDiff: '#cfeaff', hemiGround: '#2e6e5a', hemiInt: 1.38,
-        moonDiff: '#fff3d6', moonInt: 1.72,
+        clear: '#eef7fd', fog: '#eef7fd', fogDensity: 0.0021, fogLin: [70, 520], exposure: 1.0, env: 0.9,
+        hemiDiff: '#ffffff', hemiGround: '#9ec3df', hemiInt: 1.0,
+        moonDiff: '#fff3de', moonInt: 1.45,
         fillL: '#7cc4ee', fillLInt: 3.0, fillR: '#ffd9a0', fillRInt: 2.8,
-        far: '#1f6e52', roadTint: '#e8f0f2', shoulder: '#3f8a68',
-        edgeL: '#ffffff', edgeLScale: 0.55, edgeLDiff: '#062a33', edgeR: '#ff7a59', edgeRScale: 0.5, edgeRDiff: '#33062a',
-        dash: '#ffffff', dashScale: 0.5, ring: [0.1, 0.55, 0.75],
+        far: '#1f6e52', roadTint: '#ffffff', shoulder: '#3f8a68',
+        edgeL: '#ffffff', edgeLScale: 0.8, edgeLDiff: '#d5dade', edgeR: '#ffffff', edgeRScale: 0.8, edgeRDiff: '#d5dade',
+        dash: '#ffffff', dashScale: 0.9, ring: [0.1, 0.55, 0.75],
         bldgDiff: [0.75, 0.8, 0.88], bldgEm: [0.16, 0.16, 0.18],
-        signScale: 0.7, lamp: [0.9, 0.85, 0.7], streak: [0.6, 0.8, 0.9]
+        signScale: 0.7, lamp: [0.9, 0.85, 0.7], streak: [0.85, 0.93, 1.0],
+        vig: [0.16, 0.55, 0.72, 0.92], glow: 0.2, tone: false, contrast: 1.06
       }
     };
     function hexC(hex){ return BABYLON.Color3.FromHexString(hex); }
@@ -1413,9 +1895,17 @@
       var cc = hexC(th.clear);
       scene.clearColor = new BABYLON.Color4(cc.r, cc.g, cc.b, 1);
       scene.fogColor = hexC(th.fog);
-      scene.fogDensity = th.fogDensity;
+      if(th.fogLin){ scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR; scene.fogStart = th.fogLin[0]; scene.fogEnd = th.fogLin[1]; }
+      else { scene.fogMode = BABYLON.Scene.FOGMODE_EXP2; scene.fogDensity = th.fogDensity; }
       scene.environmentIntensity = th.env;
-      if(scene.imageProcessingConfiguration) scene.imageProcessingConfiguration.exposure = th.exposure;
+      if(scene.imageProcessingConfiguration){
+        var ipc = scene.imageProcessingConfiguration;
+        ipc.exposure = th.exposure;
+        // Night/dusk tracks keep the original ACES filmic look; the daylight
+        // coast skips it so the sky stays a clean bright blue (ACES greyed it).
+        ipc.toneMappingEnabled = th.tone !== false;
+        ipc.contrast = th.contrast || 1.16;
+      }
       if(skyMatRef) skyMatRef.emissiveTexture = makeSkyTexture(key);
       hemi.diffuse = hexC(th.hemiDiff); hemi.groundColor = hexC(th.hemiGround); hemi.intensity = th.hemiInt;
       moon.diffuse = hexC(th.moonDiff); moon.intensity = th.moonInt;
@@ -1440,10 +1930,27 @@
       // no neon anywhere in it. (The desert theme above also drops the
       // glowing edge lines for faded painted ones and turns the arches
       // into sunlit rusty metal instead of neon tubes.)
-      var isDesert = key === 'desert';
-      for(var bq=0;bq<buildings.length;bq++) buildings[bq].setEnabled(!isDesert);
-      for(var sq=0;sq<signs.length;sq++) signs[sq].setEnabled(!isDesert);
-      for(var lq=0;lq<lamps.length;lq++) lamps[lq].setEnabled(!isDesert);
+      var isDesert = key === 'desert', isCoast = key === 'coast';
+      var showCity = !isDesert && !isCoast;  // the coast is open sea: no towers, signs or lamps
+      for(var bq=0;bq<buildings.length;bq++) buildings[bq].setEnabled(showCity);
+      for(var sq=0;sq<signs.length;sq++) signs[sq].setEnabled(showCity);
+      for(var lq=0;lq<lamps.length;lq++) lamps[lq].setEnabled(showCity);
+      // Costa Azul swaps the whole ground: sea + bridge instead of the
+      // dark far plane / shoulders, its own sky plane instead of the dome,
+      // and no neon gantry arches.
+      farGround.setEnabled(!isCoast);
+      for(var shq=0;shq<shoulderMeshes.length;shq++) shoulderMeshes[shq].setEnabled(!isCoast);
+      if(skyMeshRef) skyMeshRef.setEnabled(!isCoast);
+      for(var rgq=0;rgq<rings.length;rgq++) rings[rgq].setEnabled(!isCoast);
+      applyCoast(isCoast);
+      document.body.classList.toggle('track-coast', isCoast); // daylight HUD tweaks (see css)
+      if(pipeline && th.vig){
+        try{
+          pipeline.imageProcessing.vignetteWeight = th.vig[0];
+          pipeline.imageProcessing.vignetteColor = new BABYLON.Color4(th.vig[1], th.vig[2], th.vig[3], 1);
+        }catch(e){}
+      }
+      if(glow && th.glow !== undefined){ try{ glow.intensity = th.glow; }catch(e){} }
       for(var dq=0;dq<dunes.length;dq++) dunes[dq].setEnabled(isDesert);
       for(var mq=0;mq<mesas.length;mq++) mesas[mq].setEnabled(isDesert);
       for(var nq=0;nq<desertNear.length;nq++) desertNear[nq].setEnabled(isDesert);
@@ -1473,7 +1980,6 @@
       currentCarColor = hex;
       if(label) currentCarColorLabel = label;
       var isOriginal = hex.toLowerCase() === '#cccfd4';
-      var isBlack = hex.toLowerCase() === '#17181c';
       var c = hexC(hex);
       heroPaint.diffuseColor.copyFrom(c);
       heroPaint.emissiveColor.copyFrom(c.scale(isOriginal ? 0.1 : 0.2));
@@ -1508,16 +2014,28 @@
       var tb = document.querySelectorAll('.track-opt');
       for(var i=0;i<tb.length;i++){
         (function(btn){
-          btn.addEventListener('click', function(){ applyTrack(btn.getAttribute('data-track')); });
+          btn.addEventListener('click', function(){ var k = btn.getAttribute('data-track'); applyTrack(k); savePref('track', k); });
         })(tb[i]);
       }
       var cb = document.querySelectorAll('.color-opt');
       for(var j=0;j<cb.length;j++){
         (function(btn){
-          btn.addEventListener('click', function(){ applyCarColor(btn.getAttribute('data-color'), btn.getAttribute('data-color-label')); });
+          btn.addEventListener('click', function(){
+            var hx = btn.getAttribute('data-color'), lb = btn.getAttribute('data-color-label');
+            applyCarColor(hx, lb); savePref('color', { hex: hx, label: lb });
+          });
         })(cb[j]);
       }
       syncPickerUI();
+    })();
+    /* Restore the saved track and car colour (only values the menu offers) */
+    (function restorePicks(){
+      var t = loadPref('track', null);
+      if(t && TRACKS[t] && t !== currentTrack) applyTrack(t);
+      var c = loadPref('color', null);
+      if(c && c.hex && document.querySelector('.color-opt[data-color="' + String(c.hex).replace(/[^#0-9a-fA-F]/g, '') + '"]')){
+        applyCarColor(c.hex, c.label || currentCarColorLabel);
+      }
     })();
 
     /* Particles: turbo exhaust + pickup burst */
@@ -1980,9 +2498,32 @@
       for(var i=0;i<trafficPool.length;i++) if(!trafficPool[i].active) return trafficPool[i];
       return null;
     }
+    /* One sedan model, four paints: the four original files were the
+       same car with only the 'pintura' colour changed (6.3 MB). Now one
+       compressed sedan.glb is loaded once and every pool car gets its
+       own cloned paint in one of the four original colours (linear
+       values taken from the old files). */
+    var SEDAN_PAINTS = [
+      [0.851, 0.502, 0.012], // amarillo
+      [0.016, 0.090, 0.349], // azul
+      [0.220, 0.231, 0.251], // gris
+      [0.451, 0.012, 0.012]  // rojo
+    ];
     function makeSedanTraffic(container, idx){
       var root = new BABYLON.TransformNode('traffic', scene);
       var inst = container.instantiateModelsToScene(function(n){ return 'tsedan' + idx + '_' + n; }, true);
+      (function paint(){
+        var pc = SEDAN_PAINTS[idx % SEDAN_PAINTS.length], seen = [];
+        var ms = [];
+        for(var r=0;r<inst.rootNodes.length;r++) ms = ms.concat(inst.rootNodes[r].getChildMeshes(false));
+        for(var q=0;q<ms.length;q++){
+          var mat = ms[q].material;
+          if(!mat || seen.indexOf(mat) >= 0 || !/pintura/.test(mat.name)) continue;
+          seen.push(mat);
+          if(mat.albedoColor) mat.albedoColor.set(pc[0], pc[1], pc[2]);
+          else if(mat.diffuseColor) mat.diffuseColor.set(pc[0], pc[1], pc[2]);
+        }
+      })();
       var orient = new BABYLON.TransformNode('tsedanOrient' + idx, scene);
       orient.parent = root;
       var i, j;
@@ -2060,25 +2601,20 @@
       root.setEnabled(false);
       return { root: root, active: false, hit: false, speed: 8, len: b.max.z - b.min.z, clearY: b.max.y - b.min.y, tailMat: null, tailMats: tailMats, wheels: wheels, kind: 'sedan' };
     }
-    var SEDAN_FILES = ['sedan_amarillo.glb', 'sedan_azul.glb', 'sedan_gris.glb', 'sedan_rojo.glb'];
-    var sedanTemplates = [], sedanLoadsDone = 0;
-    function sedanSettled(){
-      sedanLoadsDone++;
-      if(sedanLoadsDone < SEDAN_FILES.length) return;
-      if(sedanTemplates.length){
+    var sedanTemplates = [];
+    function sedanSettled(container){
+      if(container){
+        sedanTemplates.push(container);
         // 14 pool cars, colours rotating so early spawns already mix
-        for(var n=0;n<14;n++) trafficPool.push(makeSedanTraffic(sedanTemplates[n % sedanTemplates.length], n));
+        for(var n=0;n<14;n++) trafficPool.push(makeSedanTraffic(container, n));
       } else {
         buildEmergencyPool();
       }
     }
     if(BABYLON.SceneLoader && BABYLON.SceneLoader.LoadAssetContainerAsync){
-      SEDAN_FILES.forEach(function(f){
-        BABYLON.SceneLoader.LoadAssetContainerAsync('assets/models/', f, scene).then(function(container){
-          sedanTemplates.push(container);
-          sedanSettled();
-        }, function(){ sedanSettled(); });
-      });
+      BABYLON.SceneLoader.LoadAssetContainerAsync('assets/models/', 'sedan.glb', scene).then(function(container){
+        try{ sedanSettled(container); }catch(e){ trafficPool.length = 0; buildEmergencyPool(); }
+      }, function(){ sedanSettled(null); });
     } else {
       setTimeout(buildEmergencyPool, 0);
     }
@@ -2147,6 +2683,44 @@
       for(var i=0;i<kinds.length;i++) trafficPool.push(makeEmergencyTrafficCar(kinds[i]));
     }
 
+    /* ================= Neon barriers (new obstacle) =================
+       A low road-works barrier that stands still on the road, so it
+       closes in at the player's full speed. It is lower than a car
+       (one normal jump clears it with room to spare) and only appears
+       once the run warms up (see the difficulty ramp in spawnTraffic). */
+    var barrierPool = [];
+    var barrierPostMat = stdMat('barrierPost', { color: '#1b2030', specular: '#3a4258' });
+    var barrierStripeA = stdMat('barrierStripeA', { color: '#3a1404', emissive: '#fb923c' });
+    barrierStripeA.emissiveColor = new BABYLON.Color3(1.25, 0.5, 0.12);
+    var barrierStripeB = stdMat('barrierStripeB', { color: '#2a0418', emissive: '#f472b6' });
+    barrierStripeB.emissiveColor = new BABYLON.Color3(1.15, 0.28, 0.72);
+    function makeBarrier(n){
+      var root = new BABYLON.TransformNode('barrier' + n, scene);
+      var W = 2.05, H = 0.95;
+      [-W / 2 + 0.08, W / 2 - 0.08].forEach(function(x){
+        var post = BABYLON.MeshBuilder.CreateBox('bpost', { width: 0.14, height: H, depth: 0.3 }, scene);
+        post.position.set(x, H / 2, 0); post.material = barrierPostMat; post.parent = root;
+        shadows.addShadowCaster(post);
+        var foot = BABYLON.MeshBuilder.CreateBox('bfoot', { width: 0.34, height: 0.08, depth: 0.7 }, scene);
+        foot.position.set(x, 0.04, 0); foot.material = barrierPostMat; foot.parent = root;
+      });
+      for(var k=0;k<2;k++){
+        var board = BABYLON.MeshBuilder.CreateBox('bboard', { width: W - 0.1, height: 0.22, depth: 0.12 }, scene);
+        board.position.set(0, H - 0.16 - k * 0.36, 0);
+        board.material = k === 0 ? barrierStripeA : barrierStripeB;
+        board.parent = root;
+        if(glow) glow.addIncludedOnlyMesh(board);
+        if(k === 0) shadows.addShadowCaster(board);
+      }
+      root.setEnabled(false);
+      return { root: root, active: false, hit: false, speed: 0, len: 0.5, clearY: H + 0.05, tailMat: null, tailMats: null, wheels: null, kind: 'barrier' };
+    }
+    for(var bpi=0;bpi<4;bpi++) barrierPool.push(makeBarrier(bpi));
+    function getFreeBarrier(){
+      for(var i=0;i<barrierPool.length;i++) if(!barrierPool[i].active) return barrierPool[i];
+      return null;
+    }
+
     /* ================= Battery cells (pooled) ================= */
     var cellShell = stdMat('cellShell', { color: '#39424f', specular: '#8fa3bf' });
     var cellRingMat = stdMat('cellRing', { color: '#0a2a12', emissive: '#4ade80' });
@@ -2181,6 +2755,14 @@
     function requiredSameLaneGap(){
       var rel = Math.max(10, MAX_SPEED - 7);
       return rel * (2 * JUMP_VEL / JUMP_GRAVITY) + 7;
+    }
+    /* Difficulty 0 → 1 over the first ~2.5 minutes of a run (and keeps
+       creeping up slowly after that, capped). It shortens the gap
+       between spawns, makes two- and three-lane blocks more common and
+       brings in the neon barriers. The same-lane gap above never
+       shrinks, so every jump still lands clear. */
+    function difficulty(){
+      return Math.min(1.25, runTime / 150);
     }
     function safeSpawnZ(laneX, desiredZ){
       var gap = requiredSameLaneGap();
@@ -2221,29 +2803,82 @@
       if(!car) return null;
       car.active = true; car.hit = false;
       car.speed = spd || (11 + Math.random() * 3.5);
+      car.baseSpeed = car.speed;
       car.root.position.set(LANE_X[laneIdx], 0, z);
       car.root.setEnabled(true);
       obstacles.push(car);
       matchSpeedAhead(car);
       return car;
     }
+    /* A barrier stands still on the road while the cars drive on, so a
+       car between the player and the barrier drives towards it. Only
+       place one where every such car will have left the screen behind
+       the player before the barrier could reach it (with margin); cars
+       spawned later start beyond it and pull away. If timing ever goes
+       wrong anyway, the following logic in step() makes that car brake
+       and stop behind the barrier instead of driving through it. */
+    function placeBarrier(laneIdx, z){
+      var x = LANE_X[laneIdx];
+      var v = Math.max(speed, BASE_SPEED);
+      for(var i=0;i<obstacles.length;i++){
+        var ob = obstacles[i];
+        if(Math.abs(ob.root.position.x - x) > 0.1) continue;
+        var c = ob.root.position.z;
+        if(c >= z - requiredSameLaneGap() && c <= z + requiredSameLaneGap()) return null;
+        if(c < z && ob.speed > 0){
+          var tMeet = (z - c - 6) / ob.speed;                    // barrier reaches the car
+          var tGone = (c + 13) / Math.max(1, v - ob.speed);     // car leaves behind the player
+          if(tMeet < tGone * 1.4) return null;
+        }
+      }
+      for(var j=0;j<batteries.length;j++){
+        var bc = batteries[j];
+        if(Math.abs(bc.root.position.x - x) < 0.1 && Math.abs(bc.root.position.z - z) < 4.5) return null;
+      }
+      var b = getFreeBarrier();
+      if(!b) return null;
+      b.active = true; b.hit = false;
+      b.root.position.set(x, 0, z);
+      b.root.setEnabled(true);
+      obstacles.push(b);
+      return b;
+    }
     function spawnTraffic(){
+      var d = difficulty();
+      // Barrier: from ~25 s in, more often as the run goes on
+      var bl = -1;
+      if(d > 0.17 && Math.random() < 0.10 + d * 0.16){
+        var bStart = Math.floor(Math.random() * 3);
+        for(var bt=0;bt<3 && bl < 0;bt++){ if(placeBarrier((bStart + bt) % 3, 112)) bl = (bStart + bt) % 3; }
+      }
+      if(bl >= 0){
+          // Late in a run: cars in the other two lanes level with it, so
+          // the player has to commit early (switch lanes) or jump it
+          if(d > 0.6 && Math.random() < 0.35){
+            var o1 = (bl + 1) % 3, o2 = (bl + 2) % 3;
+            var z1 = safeSpawnZ(LANE_X[o1], 110), z2 = safeSpawnZ(LANE_X[o2], 110);
+            if(z1 !== null && z2 !== null && Math.abs(z1 - 110) < 4 && Math.abs(z2 - 110) < 4){
+              var w1 = placeCar(o1, z1); if(w1) placeCar(o2, z2, w1.speed);
+            }
+          }
+          return;
+      }
       var laneA = Math.floor(Math.random() * 3);
       var zA = safeSpawnZ(LANE_X[laneA], 110);
       if(zA === null) return;
       var carA = placeCar(laneA, zA);
       if(!carA) return;
       var roll = Math.random();
-      if(roll < 0.45){
+      if(roll < 0.45 + d * 0.15){
         var laneB = (laneA + 1 + Math.floor(Math.random() * 2)) % 3;
         var zB = safeSpawnZ(LANE_X[laneB], zA);
         if(zB !== null) placeCar(laneB, zB, carA.speed);
-        if(Math.random() < 0.35){
+        if(Math.random() < 0.35 + d * 0.2){
           var laneC = 3 - laneA - laneB;
           var zC = safeSpawnZ(LANE_X[laneC], zA + 18);
           if(zC !== null) placeCar(laneC, zC, carA.speed);
         }
-      } else if(roll < 0.65){
+      } else if(roll < 0.65 + d * 0.1){
         var laneD = (laneA + 1 + Math.floor(Math.random() * 2)) % 3;
         var zD = safeSpawnZ(LANE_X[laneD], zA + 14 + Math.random() * 6);
         if(zD !== null) placeCar(laneD, zD, carA.speed);
@@ -2332,17 +2967,81 @@
       speed = BASE_SPEED; playerX = 0; targetX = 0; playerY = 0; velY = 0; grounded = true; fastFalling = false;
       laneIndex = 1; spawnTimer = 0.55; batteryTimer = 0.9;
       invincibleUntil = 0; shake = 0; thrusterBoost = 0; energySurge = 0;
+      gameTime = 0; runTime = 0;
       deathTimer = 0; resetExplosion();
       turboOn = false; turboLevel = 0; holdPending = false; turboSoundStop();
       hero.position.set(0, 0, 0); hero.rotation.set(0, 0, 0);
       setHeroDestroyed(false);
-      updateHUD();
+      updateHUD(true);
     }
     function syncBodyState(){ document.body.classList.toggle('is-playing', state === 'playing'); }
     function refreshToggles(){
       if(toggleMusicEl){ toggleMusicEl.classList.toggle('on', musicEnabled); toggleMusicEl.setAttribute('aria-checked', musicEnabled ? 'true' : 'false'); }
       if(toggleSfxEl){ toggleSfxEl.classList.toggle('on', sfxEnabled); toggleSfxEl.setAttribute('aria-checked', sfxEnabled ? 'true' : 'false'); }
+      var th = document.getElementById('toggleHaptics');
+      if(th){ th.classList.toggle('on', hapticsEnabled); th.setAttribute('aria-checked', hapticsEnabled ? 'true' : 'false'); }
     }
+    /* ---- Dialogs: focus goes into the card that opens, Tab stays
+       inside it, and closing it returns focus where it was. --------- */
+    var dialogStack = [];
+    function focusables(el){
+      var list = el.querySelectorAll('button:not([disabled]), summary, [href], [tabindex]:not([tabindex="-1"])');
+      var out = [];
+      for(var i=0;i<list.length;i++){ if(list[i].offsetParent !== null || list[i] === document.activeElement) out.push(list[i]); }
+      return out;
+    }
+    function showDialog(el, focusEl){
+      if(!el) return;
+      for(var i=0;i<dialogStack.length;i++) if(dialogStack[i].el === el){ dialogStack.splice(i, 1); break; }
+      dialogStack.push({ el: el, ret: document.activeElement });
+      el.classList.remove('hidden');
+      el.removeAttribute('aria-hidden');
+      syncDialogBody();
+      setTimeout(function(){
+        var f = focusEl || focusables(el)[0];
+        if(f && f.focus) try{ f.focus({ preventScroll: true }); }catch(e){ f.focus(); }
+      }, 30);
+    }
+    function hideDialog(el, restore){
+      if(!el) return;
+      el.classList.add('hidden');
+      el.setAttribute('aria-hidden', 'true');
+      syncDialogBody();
+      for(var i=dialogStack.length-1;i>=0;i--){
+        if(dialogStack[i].el === el){
+          var ret = dialogStack[i].ret; dialogStack.splice(i, 1);
+          if(restore !== false && ret && ret.focus && document.contains(ret)) try{ ret.focus({ preventScroll: true }); }catch(e){}
+          break;
+        }
+      }
+    }
+    // The ⚙ button hides while the pause / tutorial card is up (it sat
+    // on top of the card's corner) — the card has its own buttons.
+    function syncDialogBody(){
+      var p = document.getElementById('pauseCard'), t = document.getElementById('tutorialCard');
+      document.body.classList.toggle('dlg-open', !!((p && !p.classList.contains('hidden')) || (t && !t.classList.contains('hidden'))));
+    }
+    function topDialog(){
+      for(var i=dialogStack.length-1;i>=0;i--) if(!dialogStack[i].el.classList.contains('hidden')) return dialogStack[i].el;
+      return null;
+    }
+    document.addEventListener('keydown', function(e){
+      if(e.key !== 'Tab') return;
+      var d = topDialog(); if(!d) return;
+      var f = focusables(d); if(!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if(!d.contains(document.activeElement)){ e.preventDefault(); first.focus(); return; }
+      if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+      else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+    }, true);
+    function updateBestUI(){
+      var els = document.querySelectorAll('[data-best]');
+      for(var i=0;i<els.length;i++) els[i].textContent = fmtNum(bestScore);
+      var wraps = document.querySelectorAll('[data-best-wrap]');
+      for(var j=0;j<wraps.length;j++) wraps[j].hidden = !(bestScore > 0);
+    }
+    updateBestUI();
+
     function openPause(){
       if(state === 'paused') return;
       pausedFrom = state;
@@ -2350,18 +3049,32 @@
         state = 'paused';
         turboOn = false; holdPending = false; keyTurbo = false; turboSoundStop();
       }
-      if(pausedScoreEl) pausedScoreEl.textContent = Math.floor(score).toLocaleString('en-US');
+      if(pausedScoreEl) pausedScoreEl.textContent = fmtNum(score);
       var resumeBtn = document.getElementById('btnResume');
       if(resumeBtn) resumeBtn.textContent = pausedFrom === 'playing' ? '▶  CONTINUAR' : '✕  CERRAR';
+      var restartBtn = document.getElementById('btnRestartPause');
+      var quitBtn = document.getElementById('btnQuitMenu');
+      var inRun = pausedFrom === 'playing';
+      if(restartBtn) restartBtn.hidden = !inRun;
+      if(quitBtn) quitBtn.hidden = !inRun;
+      var pausedLine = document.getElementById('pausedLine');
+      if(pausedLine) pausedLine.hidden = !inRun;
+      document.getElementById('pauseTitle').textContent = inRun ? 'PAUSA' : 'AJUSTES';
       refreshToggles();
-      pauseCard.classList.remove('hidden');
+      syncQualityUI();
+      showDialog(pauseCard, resumeBtn);
       syncBodyState();
+      duckMusic(true);
+      if(inRun) announce('Juego en pausa. Puntuación ' + fmtNum(score) + '.');
     }
     function closePause(){
-      pauseCard.classList.add('hidden');
+      hideDialog(pauseCard);
+      var wasRun = state === 'paused';
       if(state === 'paused'){ state = 'playing'; }
       pausedFrom = null;
       syncBodyState();
+      duckMusic(false);
+      if(wasRun) announce('Continúa la partida.');
     }
     function togglePause(){
       if(!loadingDone) return; // nothing to pause behind the loading screen
@@ -2369,41 +3082,57 @@
       else openPause();
     }
     function quitToMenu(){
-      pauseCard.classList.add('hidden');
-      overCard.classList.add('hidden');
+      hideDialog(pauseCard, false);
+      hideDialog(overCard, false);
       turboOn = false; turboSoundStop(); holdPending = false; keyTurbo = false;
+      stopMusic(); duckMusic(false);
       resetGame();
       state = 'ready'; pausedFrom = null;
-      startCard.classList.remove('hidden');
+      updateBestUI();
+      showDialog(startCard, document.getElementById('btnStart'));
       document.body.classList.add('is-menu');
       syncBodyState();
     }
+    var tutorialCard = document.getElementById('tutorialCard');
     function startGame(){
       if(!loadingDone) return; // the loading screen owns the first seconds
+      // First run ever: a short "how to drive" card before the start
+      if(!loadPref('tutorialDone', false) && tutorialCard){
+        if(tutorialCard.classList.contains('hidden')) showDialog(tutorialCard, document.getElementById('btnTutorialOk'));
+        return;
+      }
       unblockMaterials(); // heal the GLB-load dirty-mechanism race before every run
       audio();
       resetGame();
       state = 'playing'; pausedFrom = null;
       document.body.classList.remove('is-menu');
-      startCard.classList.add('hidden');
-      overCard.classList.add('hidden');
-      pauseCard.classList.add('hidden');
+      hideDialog(startCard, false);
+      hideDialog(overCard, false);
+      hideDialog(pauseCard, false);
+      hideDialog(tutorialCard, false);
+      var cv = document.getElementById('renderCanvas');
+      if(cv && cv.focus) try{ cv.focus({ preventScroll: true }); }catch(e){}
       syncBodyState();
       sfx('start');
-      startMusic();
+      stopMusic(); duckMusic(false); startMusic();
+      announce('¡Arranca la partida! Tienes 3 vidas.');
     }
     function endGame(){
       state = 'over'; pausedFrom = null;
       syncBodyState();
       turboOn = false; turboSoundStop();
-      var isBest = score > sessionBest;
-      if(isBest) sessionBest = Math.floor(score);
-      document.getElementById('finalScore').textContent = Math.floor(score).toLocaleString('en-US');
+      stopMusic(); // the synthwave loop used to keep playing on the game-over card and the menu
+      var final = Math.floor(score);
+      var isBest = final > bestScore && final > 0;
+      if(isBest){ bestScore = final; savePref('best', bestScore); }
+      updateBestUI();
+      document.getElementById('finalScore').textContent = fmtNum(final);
       document.getElementById('finalBatteries').textContent = batteryCount;
-      document.getElementById('finalDist').innerHTML = Math.floor(distance).toLocaleString('en-US') + '<small> m</small>';
-      document.getElementById('newBest').style.display = isBest && score > 0 ? 'block' : 'none';
-      overCard.classList.remove('hidden');
+      document.getElementById('finalDist').innerHTML = fmtNum(distance) + '<small> m</small>';
+      document.getElementById('newBest').style.display = isBest ? 'block' : 'none';
+      showDialog(overCard, document.getElementById('btnAgain'));
       sfx('over');
+      announce('Fin de la partida. ' + fmtNum(final) + ' puntos, ' + batteryCount + ' baterías.' + (isBest ? ' ¡Nuevo récord!' : ' Récord: ' + fmtNum(bestScore) + '.'));
     }
     function moveLane(dir){
       if(state !== 'playing') return;
@@ -2433,10 +3162,12 @@
       lives--;
       updateHUD();
       sfx('hit');
+      if(lives > 0){ buzz(70); announce('¡Choque! Te ' + (lives === 1 ? 'queda 1 vida.' : 'quedan ' + lives + ' vidas.')); }
+      else buzz([90, 50, 160]);
       flashEl.classList.add('on');
       setTimeout(function(){ flashEl.classList.remove('on'); }, 130);
       if(!REDUCED) shake = 0.45;
-      invincibleUntil = elapsed + 1.4;
+      invincibleUntil = gameTime + 1.4; // game time: pausing no longer eats the i-frames
       ob.root.position.z -= 3.5; // knock it past the player so it can't hit twice
       fireBurst(playerX, 0.8, 0.5);
       if(lives <= 0){
@@ -2453,33 +3184,64 @@
     /* ================= Input ================= */
     document.getElementById('btnStart').addEventListener('click', startGame);
     document.getElementById('btnAgain').addEventListener('click', startGame);
+    window.nhShowDialog = showDialog;
     document.getElementById('btnSettings').addEventListener('click', function(e){ e.stopPropagation(); audio(); togglePause(); });
     document.getElementById('btnResume').addEventListener('click', function(){ closePause(); });
     document.getElementById('btnRestartPause').addEventListener('click', function(){ startGame(); });
     document.getElementById('btnQuitMenu').addEventListener('click', function(){ quitToMenu(); });
+    document.getElementById('btnOverMenu').addEventListener('click', function(){ quitToMenu(); });
+    document.getElementById('btnTutorialOk').addEventListener('click', function(){
+      savePref('tutorialDone', true);
+      hideDialog(tutorialCard, false);
+      startGame();
+    });
+    var btnHowtoTutorial = document.getElementById('btnShowTutorial');
+    if(btnHowtoTutorial) btnHowtoTutorial.addEventListener('click', function(){ savePref('tutorialDone', false); showDialog(tutorialCard, document.getElementById('btnTutorialOk')); });
     toggleMusicEl.addEventListener('click', function(){
-      musicEnabled = !musicEnabled; refreshToggles();
-      if(musicEnabled){ audio(); startMusic(); } else { stopMusic(); }
+      musicEnabled = !musicEnabled; refreshToggles(); savePref('music', musicEnabled);
+      // Music plays during a run; turning it on from the menu just arms it
+      if(musicEnabled){ audio(); if(state === 'playing' || state === 'paused'){ startMusic(); if(state === 'paused') duckMusic(true); } }
+      else { stopMusic(); }
     });
     toggleSfxEl.addEventListener('click', function(){
-      sfxEnabled = !sfxEnabled; refreshToggles();
+      sfxEnabled = !sfxEnabled; refreshToggles(); savePref('sfx', sfxEnabled);
       if(!sfxEnabled) turboSoundStop();
       else { audio(); tone(880, .08, 'sine', .08); }
     });
+    var toggleHapticsEl = document.getElementById('toggleHaptics');
+    if(toggleHapticsEl){
+      if(!navigator.vibrate){ var hr = toggleHapticsEl.closest('.setting-row'); if(hr) hr.hidden = true; }
+      toggleHapticsEl.addEventListener('click', function(){
+        hapticsEnabled = !hapticsEnabled; refreshToggles(); savePref('haptics', hapticsEnabled);
+        if(hapticsEnabled) buzz(30);
+      });
+    }
     refreshToggles();
     document.addEventListener('visibilitychange', function(){ if(document.hidden && state === 'playing') openPause(); });
     window.addEventListener('keydown', function(e){
+      if(e.key === 'Escape' && tutorialCard && !tutorialCard.classList.contains('hidden')){ hideDialog(tutorialCard); e.preventDefault(); return; }
       if(e.key === 'Escape' || e.key === 'p' || e.key === 'P'){ togglePause(); e.preventDefault(); return; }
       if(e.repeat) { if(e.code === 'Space') e.preventDefault(); return; }
       audio();
       if(state === 'paused'){ return; }
+      if(state !== 'playing' && (e.key === ' ' || e.key === 'Enter')){
+        // Let a focused button / summary handle its own key (no double
+        // start), and never start a run behind the open "Cómo jugar"
+        // panel or the tutorial card.
+        var tg = e.target, tag = tg && tg.tagName;
+        if(tag === 'BUTTON' || tag === 'SUMMARY' || tag === 'A' || tag === 'INPUT') return;
+        var howto = document.querySelector('.howto-details[open]');
+        if(howto && state === 'ready'){ e.preventDefault(); return; }
+        if(tutorialCard && !tutorialCard.classList.contains('hidden')){ e.preventDefault(); return; }
+        if(!pauseCard.classList.contains('hidden')){ return; }
+      }
       if(state === 'playing'){
         if(e.key === 'ArrowLeft' || e.key === 'a') moveLane(-1);
         else if(e.key === 'ArrowRight' || e.key === 'd') moveLane(1);
         else if(e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w'){ doJump(); e.preventDefault(); }
         else if(e.key === 'ArrowDown' || e.key === 's') doFastFall();
         else if(e.key === 'Shift' || e.key === 't') keyTurbo = true;
-      } else if(e.key === ' ' || e.key === 'Enter'){
+      } else if((e.key === ' ' || e.key === 'Enter') && state !== 'dying'){
         startGame(); e.preventDefault();
       }
     });
@@ -2518,8 +3280,13 @@
       if(dragId === null || id !== dragId) return;
       if(state === 'playing' && !laneSwiped && !swipedUp && !swipedDown){
         var dx = x - dragStartX, dy = y - dragStartY;
+        var held = performance.now() - dragStartT;
         if(Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.15) moveLane(dx > 0 ? 1 : -1);
         else if(dy < -44 && Math.abs(dy) > Math.abs(dx) * 1.15) doJump();
+        else if(Math.abs(dx) < 14 && Math.abs(dy) < 14 && held < 220 && !turboOn){
+          // Quick tap: left half of the screen = lane left, right half = lane right
+          moveLane(x < window.innerWidth / 2 ? -1 : 1);
+        }
       }
       dragId = null; holdPending = false;
     }
@@ -2530,7 +3297,13 @@
     window.addEventListener('pointermove', function(e){ swipeMove(e.clientX, e.clientY, e.pointerId); }, { passive: true });
     window.addEventListener('pointerup', function(e){ swipeEnd(e.clientX, e.clientY, e.pointerId); }, { passive: true });
     window.addEventListener('pointercancel', function(e){ swipeEnd(e.clientX, e.clientY, e.pointerId); }, { passive: true });
-    window.addEventListener('touchmove', function(e){ if(e.cancelable) e.preventDefault(); }, { passive: false });
+    // Block page bounce / pinch on the game itself, but let the menu,
+    // pause, tutorial and game-over cards scroll on small phones.
+    window.addEventListener('touchmove', function(e){
+      var t = e.target;
+      if(t && t.closest && t.closest('.overlay:not(.hidden)')) return;
+      if(e.cancelable) e.preventDefault();
+    }, { passive: false });
 
     function onResize(){
       var w = window.innerWidth, h = window.innerHeight;
@@ -2547,6 +3320,7 @@
       var i, ob, c;
 
       if(state === 'playing'){
+        gameTime += dt; runTime += dt;
         var holdMs = dragId !== null ? performance.now() - dragStartT : 0;
         // No turbo while airborne — the spawn-gap guarantee depends on it
         var wantTurbo = grounded && (keyTurbo || (holdPending && !swipedUp && !swipedDown && !laneSwiped && holdMs > 140));
@@ -2580,14 +3354,18 @@
           if(playerY <= 0){ playerY = 0; velY = 0; grounded = true; fastFalling = false; }
         }
         spawnTimer -= dt;
-        if(spawnTimer <= 0){ spawnTraffic(); spawnTimer = Math.max(0.55, 1.05 - (speed - BASE_SPEED) * 0.012) + Math.random() * 0.35; }
+        if(spawnTimer <= 0){
+          var dd = difficulty();
+          spawnTraffic();
+          spawnTimer = Math.max(0.42, 1.05 - (speed - BASE_SPEED) * 0.012 - dd * 0.3) + Math.random() * 0.35 * (1 - Math.min(1, dd) * 0.4);
+        }
         batteryTimer -= dt;
         if(batteryTimer <= 0){ spawnBatteryRow(); batteryTimer = 2.4 + Math.random() * 2.6; }
         updateHUD();
       } else if(state === 'dying'){
         // The wreck: the world brakes hard to a stop around the debris
         // while the explosion plays, then the game-over card comes up.
-        deathTimer += dt;
+        deathTimer += dt; gameTime += dt;
         speed = Math.max(0, speed - dt * 30);
         if(deathTimer > 1.7) endGame();
       } else {
@@ -2640,7 +3418,7 @@
       }
       exhaust.emitRate = state === 'playing' && turboOn ? 240 : 0;
       // invincibility blink (never resurrects the destroyed wreck)
-      var blink = state === 'playing' && t < invincibleUntil && Math.floor(t * 10) % 2 === 0;
+      var blink = state === 'playing' && gameTime < invincibleUntil && Math.floor(gameTime * 10) % 2 === 0;
       for(i=0;i<heroBody.length;i++) heroBody[i].isVisible = !blink && !heroDestroyed;
 
       // World scroll (player stays at z=0; the world streams past)
@@ -2674,6 +3452,7 @@
         desertNear[i].position.z -= moveZ;
         if(desertNear[i].position.z < -16) desertNear[i].position.z += 176;
       }
+      if(coastOn) coastScroll(moveZ, dt);
       for(i=0;i<rings.length;i++){
         rings[i].position.z -= moveZ;
         var rz = rings[i].position.z;
@@ -2696,12 +3475,43 @@
         }
       }
 
-      // Traffic
+      // Traffic: same-lane following. A car that closes on a slower car
+      // in its lane brakes to its speed (and gets back to its own pace
+      // once the road ahead is clear) — cars never drive into each other.
+      if(state === 'playing'){
+        for(i=0;i<obstacles.length;i++){
+          ob = obstacles[i];
+          if(ob.kind === 'barrier') continue;
+          var ahead = null, aheadGap = Infinity;
+          for(var ai=0;ai<obstacles.length;ai++){
+            var oa = obstacles[ai];
+            if(oa === ob) continue;
+            if(Math.abs(oa.root.position.x - ob.root.position.x) > 0.1) continue;
+            var g = oa.root.position.z - ob.root.position.z;
+            if(g > 0 && g < aheadGap){ aheadGap = g; ahead = oa; }
+          }
+          var base = ob.baseSpeed || ob.speed;
+          ob.following = false;
+          if(ahead){
+            var minGap = (ahead.len + ob.len) / 2 + 1.2;
+            var isWall = ahead.kind === 'barrier' || ahead.speed < 1;
+            if(aheadGap < minGap + (isWall ? 16 : 6) && ob.speed >= ahead.speed){
+              ob.speed = Math.max(ahead.speed, ob.speed - dt * (isWall ? 14 : 6));
+              ob.following = true;
+            } else if(aheadGap > minGap + 10 && ob.speed < base){
+              ob.speed = Math.min(base, ob.speed + dt * 2);
+            }
+            if(aheadGap < minGap){ ob.root.position.z = ahead.root.position.z - minGap; ob.speed = Math.min(ob.speed, ahead.speed); }
+          } else if(ob.speed < base){
+            ob.speed = Math.min(base, ob.speed + dt * 2);
+          }
+        }
+      }
       for(i=obstacles.length-1;i>=0;i--){
         ob = obstacles[i];
         ob.root.position.z -= state === 'playing' ? (speed - ob.speed) * dt : moveZ;
         if(ob.root.position.z < -13){ releaseCar(ob); continue; }
-        var braking = state === 'playing' && Math.abs(ob.root.position.x - playerX) < 1.3 && ob.root.position.z > 1.5 && ob.root.position.z < 18;
+        var braking = state === 'playing' && (ob.following || (Math.abs(ob.root.position.x - playerX) < 1.3 && ob.root.position.z > 1.5 && ob.root.position.z < 18));
         if(ob.tailMat) ob.tailMat.emissiveColor.set(braking ? 1.7 : 1.05, 0.12, 0.15);
         if(ob.tailMats) for(var ti=0;ti<ob.tailMats.length;ti++) ob.tailMats[ti].emissiveIntensity = braking ? 2.1 : 1.15;
         if(ob.wheels){
@@ -2712,7 +3522,7 @@
           var dz = ob.root.position.z;
           var dzMax = ob.len / 2 + 1.05;
           if(Math.abs(dz) < dzMax && Math.abs(ob.root.position.x - playerX) < 1.25){
-            if(playerY <= ob.clearY && t >= invincibleUntil) onHit(ob);
+            if(playerY <= ob.clearY && gameTime >= invincibleUntil) onHit(ob);
           }
         }
       }
@@ -2747,6 +3557,7 @@
             batteryCount++; score += 75;
             energySurge = 0.85;
             sfx('battery');
+            buzz(15);
             updateHUD();
           }
         }
@@ -2778,22 +3589,56 @@
        steps, never below 1.22 (≈82% of native — still crisp), checks
        every 1.1 s, and climbs back to full native resolution fast as
        soon as fps recovers. On a Pro Max it should never step down. */
-    var scaleLevel = 1 / dprCap, scaleTimer = 0, scaleFrames = 0;
+    /* Adaptive resolution v2: measured over 1 s windows. Below 45 fps
+       the render scale steps down (0.1 per window) until the preset's
+       floor; above 57 fps for two windows in a row it climbs back to
+       native. In Auto, three slow windows in a row at the floor drop
+       one whole preset (Alta → Media → Baja) — that frees far more GPU
+       time than resolution alone (shadows, MSAA, glow). */
     function adaptScale(dt){
       if(SOFTWARE_GL) return; // software path already runs at a fixed lean scale
+      if(state !== 'playing' && state !== 'ready') return;
       scaleTimer += dt; scaleFrames++;
-      if(scaleTimer < 1.1) return;
+      if(scaleTimer < 1.0) return;
       var fps = scaleFrames / scaleTimer;
       scaleTimer = 0; scaleFrames = 0;
-      if(fps < 42 && scaleLevel < 1.22){
-        scaleLevel = Math.min(1.22, scaleLevel + 0.08);
-        engine.setHardwareScalingLevel(scaleLevel);
-      } else if(fps > 54 && scaleLevel > 1 / dprCap){
-        scaleLevel = Math.max(1 / dprCap, scaleLevel - 0.14);
-        engine.setHardwareScalingLevel(scaleLevel);
-      }
+      var q = QUALITY[qualityActive];
+      var native = 1 / dprCap;
+      if(fps < 45){
+        fastWindows = 0;
+        if(scaleLevel < q.maxScale - 0.001){
+          scaleLevel = Math.min(q.maxScale, scaleLevel + 0.1);
+          engine.setHardwareScalingLevel(scaleLevel);
+          slowWindows = 0;
+        } else if(fps < 40 && qualityChoice === 'auto'){
+          slowWindows++;
+          var idx = QUALITY_ORDER.indexOf(qualityActive);
+          if(slowWindows >= 3 && idx > 0){ applyQuality(QUALITY_ORDER[idx - 1]); }
+        }
+      } else if(fps > 57){
+        slowWindows = 0;
+        fastWindows++;
+        if(fastWindows >= 2 && scaleLevel > native + 0.001){
+          scaleLevel = Math.max(native, scaleLevel - 0.1);
+          engine.setHardwareScalingLevel(scaleLevel);
+          fastWindows = 0;
+        }
+      } else { slowWindows = 0; fastWindows = 0; }
     }
 
+    applyQuality(qualityActive);
+    // Read-only state for automated tests: only with ?debug=1 in the URL
+    if(/[?&]debug=1\b/.test(location.search)){
+      window.__nh = {
+        get state(){ return state; }, get lane(){ return laneIndex; }, get lives(){ return lives; },
+        get score(){ return score; }, get best(){ return bestScore; }, get speed(){ return speed; },
+        get obstacles(){ return obstacles.map(function(o){ return { kind: o.kind, x: o.root.position.x, z: +o.root.position.z.toFixed(2), speed: +o.speed.toFixed(2) }; }); },
+        get quality(){ return { choice: qualityChoice, active: qualityActive, scale: scaleLevel, software: SOFTWARE_GL }; },
+        get musicOn(){ return musicOn; }, get gameTime(){ return gameTime; }, get invincibleUntil(){ return invincibleUntil; },
+        get fps(){ return engine.getFps(); }, get scene(){ return scene; }, get track(){ return currentTrack; }, get coast(){ return { built: coastBuilt, on: coastOn, nodes: coastNodes.length, posts: coastPostRow ? coastPostRow.thinInstanceCount : 0, bollards: coastBollardRow ? coastBollardRow.thinInstanceCount : 0, shimmer: shimmerNode ? shimmerNode.isEnabled() : false }; }, setTrack: function(k){ applyTrack(k); }, get pool(){ return trafficPool.length; },
+        setRunTime: function(t){ runTime = t; }
+      };
+    }
     engine.runRenderLoop(function(){
       if(document.hidden) return;
       if(state === 'paused'){ scene.render(); return; }
@@ -2833,7 +3678,7 @@
     }
     function tryBoot(attempt){
       if(bootStarted) return;
-      if(babylonReady()){ bootStarted = true; boot(); return; }
+      if(babylonReady()){ bootStarted = true; try{ boot(); }catch(err){ showErr(err && err.message || String(err)); bootReady = true; } return; }
       if(attempt >= 3){
         showErr('El motor 3D no terminó de cargar. Revisa tu conexión y vuelve a abrir el juego.');
         bootReady = true;
@@ -2841,9 +3686,7 @@
       }
       if(loadStatusEl) loadStatusEl.textContent = 'Reintentando cargar el motor 3D…';
       var bust = '?retry=' + (attempt + 1);
-      loadBabylonScript('assets/vendor/babylon.js' + bust).then(function(){
-        return loadBabylonScript('assets/vendor/babylonjs.loaders.min.js' + bust);
-      }).then(function(){
+      loadBabylonScript('assets/vendor/babylon.custom.min.js' + bust).then(function(){
         setTimeout(function(){ tryBoot(attempt + 1); }, 60);
       });
     }
