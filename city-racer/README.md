@@ -1,6 +1,6 @@
 # City Racer
 
-Ciudad abierta para un niño de 4 años. Calles, semáforos, tres carros con poderes y misiones cortas. Sin cuentas, sin tiempo y sin perder.
+Ciudad abierta en 3D para un niño de 4 años. Calles, semáforos, tres carros con poderes y misiones cortas. Sin cuentas, sin tiempo y sin perder.
 
 ## Cómo jugar
 
@@ -14,7 +14,6 @@ Ciudad abierta para un niño de 4 años. Calles, semáforos, tres carros con pod
 - **Super Rápido** (rojo): corre y deja marcas al girar.
 - **Patrulla** (azul): persigue a la galleta.
 - **Grúa** (verde): levanta los conos.
-- **A pie**: el niño camina por la ciudad.
 
 ## Misiones
 
@@ -29,4 +28,4 @@ Ciudad abierta para un niño de 4 años. Calles, semáforos, tres carros con pod
 - Botón rojo o barra espaciadora: cambiar de carro.
 - H: bocina. Escape: menú.
 
-Hecho con HTML, CSS y JavaScript. Los sonidos salen del navegador (Web Audio), sin archivos de audio.
+La ciudad se dibuja con Three.js (desde jsDelivr, versión fija). Los sonidos salen del navegador (Web Audio), sin archivos de audio.
