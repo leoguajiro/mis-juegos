@@ -1,57 +1,70 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="dark" />
-    <link rel="icon" href="data:," />
-    <title>Neon Highway — Babylon.js</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <!-- Fonts load WITHOUT blocking first paint: a slow font stylesheet
-         used to hold the whole page on a black screen for seconds before
-         the loading screen could appear. System fonts show first and
-         Orbitron / Rajdhani swap in when ready. -->
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
+    <meta name="theme-color" content="#04060f" />
+    <meta name="description" content="Neon Highway: esquiva el tráfico, salta y quema turbo en una autopista de neón en 3D." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Neon Highway" />
+    <title>Neon Highway</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/icons/icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+    <!-- Fuentes servidas desde el propio juego (assets/fonts): sin
+         dependencia de Google Fonts, funcionan sin conexión. -->
+    <link rel="preload" href="assets/fonts/orbitron-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="assets/fonts/rajdhani-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="assets/vendor/babylon.custom.min.js" as="script" />
     <link rel="stylesheet" href="css/style.css" />
   </head>
-  <body>
-    <canvas id="renderCanvas" aria-label="Neon Highway 3D game"></canvas>
+  <body class="is-menu">
+    <canvas id="renderCanvas" tabindex="-1" aria-label="Juego Neon Highway en 3D"></canvas>
+
+    <!-- Avisos para lectores de pantalla (momentos clave, no cada punto) -->
+    <div id="srLive" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
     <div id="loadingScreen" role="status" aria-label="Cargando el juego">
       <div class="load-inner">
         <p class="load-logo">NEON <span>HIGHWAY</span></p>
-        <p class="load-sub">Babylon.js engine</p>
+        <p class="load-sub">Motor Babylon.js</p>
         <div class="load-ring" aria-hidden="true"></div>
-        <p class="load-word">LOADING<span class="dots"><i>.</i><i>.</i><i>.</i></span></p>
+        <p class="load-word">CARGANDO<span class="dots"><i>.</i><i>.</i><i>.</i></span></p>
         <div class="load-track"><div id="loadFill"></div></div>
         <div class="load-meta"><span id="loadStatus">Cargando…</span><span id="loadPct">0%</span></div>
-        <p class="load-tip"><b>Tip:</b> mantén apretada la pantalla para el TURBO — pero se corta en el aire, así que salta a velocidad normal.</p>
+        <p class="load-tip"><b>Consejo:</b> mantén apretada la pantalla para el TURBO — pero se corta en el aire, así que salta a velocidad normal.</p>
       </div>
     </div>
 
     <div id="hud" aria-hidden="true">
       <div class="topbar">
-        <div class="plate"><div class="label">Score</div><div class="value" id="scoreVal">0</div></div>
-        <div class="plate"><div class="label">Batteries</div><div class="value" id="batteryVal">⚡ 0</div></div>
-        <div class="plate"><div class="label">Lives</div><div id="hearts"></div></div>
+        <div class="plate"><div class="label">Puntos</div><div class="value" id="scoreVal">0</div></div>
+        <div class="plate"><div class="label">Baterías</div><div class="value" id="batteryVal">⚡ 0</div></div>
+        <div class="plate"><div class="label">Vidas</div><div id="hearts"></div></div>
       </div>
-      <div id="speedWrap"><div id="speedTrack"><div id="speedFill"></div></div></div>
+      <div id="speedWrap">
+        <div id="speedTrack"><div id="speedFill"></div></div>
+        <div id="speedNum"><b id="speedVal">0</b><span>km/h</span></div>
+      </div>
       <div id="turboWrap"><div id="turboBadge">TURBO</div></div>
     </div>
 
     <div id="flash"></div>
 
-    <button id="btnSettings" aria-label="Pausa y configuración">
+    <button id="btnSettings" aria-label="Pausa y ajustes">
       <svg class="gear-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       <svg class="pause-bars" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1" fill="#a5f3fc" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="#a5f3fc" stroke="none"/></svg>
     </button>
 
-    <div class="overlay hidden" id="startCard">
+    <div class="overlay hidden" id="startCard" role="dialog" aria-modal="true" aria-labelledby="menuTitle" aria-hidden="true">
       <div class="menu">
         <div class="menu-top">
-          <h1 class="menu-logo">NEON<br /><span>HIGHWAY</span></h1>
+          <h1 class="menu-logo" id="menuTitle">NEON<br /><span>HIGHWAY</span></h1>
           <p class="menu-tag">Esquiva, salta y quema turbo.</p>
+          <p class="menu-best" data-best-wrap hidden>★ Récord: <b data-best>0</b></p>
         </div>
         <div class="menu-spacer"></div>
         <div class="menu-panel">
@@ -80,77 +93,111 @@
           <div class="menu-hints" aria-hidden="true">
             <span><b>◀ ▶</b>Carril</span>
             <span><b>▲</b>Salto</span>
-            <span class="h-turbo"><b>HOLD</b>Turbo</span>
+            <span class="h-turbo"><b>MANTÉN</b>Turbo</span>
             <span class="h-batt"><b>⚡</b>+75 pts</span>
           </div>
           <details class="howto-details">
             <summary>Cómo jugar</summary>
             <div class="howto-panel">
-              <div><span class="k">◀ ▶</span><span>Desliza o toca — un carril por toque</span></div>
-              <div><span class="k">▲</span><span>Desliza hacia arriba — salta sobre un carro</span></div>
+              <div><span class="k">◀ ▶</span><span>Toca la mitad izquierda o derecha de la pantalla, o desliza — un carril cada vez</span></div>
+              <div><span class="k">▲</span><span>Desliza hacia arriba — salta sobre un carro o una barrera</span></div>
               <div><span class="k">▼</span><span>Desliza hacia abajo — cae rápido</span></div>
-              <div><span class="k" style="color:#fb923c">HOLD</span><span>Mantén la pantalla para el TURBO (no en el aire)</span></div>
+              <div><span class="k" style="color:#fb923c">MANTÉN</span><span>Mantén la pantalla para el TURBO (no en el aire)</span></div>
               <div><span class="k" style="color:#4ade80">⚡</span><span>Baterías: +75 pts y empuje extra · Tienes 3 vidas</span></div>
-              <span class="keys-line">En computadora: <b>←</b> <b>→</b> carriles · <b>Space</b> salta · <b>↓</b> cae rápido · mantén el mouse o <b>Shift</b> para el turbo · <b>Esc</b> pausa. Música y sonidos: icono ⚙ arriba a la derecha.</span>
+              <div><span class="k" style="color:#f472b6">▬</span><span>Barreras de neón: aparecen cuando la partida se calienta. Sáltalas o cambia de carril</span></div>
+              <span class="keys-line">En computadora: <b>←</b> <b>→</b> carriles · <b>Espacio</b> salta · <b>↓</b> cae rápido · mantén el mouse o <b>Shift</b> para el turbo · <b>Esc</b> pausa. Música, sonido y calidad gráfica: icono ⚙ arriba a la derecha.</span>
+              <button type="button" class="bigbtn ghost small" id="btnShowTutorial">Ver el tutorial otra vez</button>
             </div>
           </details>
         </div>
       </div>
     </div>
 
-    <div class="overlay hidden" id="overCard">
-      <div class="card">
-        <h2>RUN OVER</h2>
-        <p id="newBest">★ Session best ★</p>
-        <div class="finalstats">
-          <div class="plate"><div class="label">Score</div><div class="value" id="finalScore">0</div></div>
-          <div class="plate"><div class="label">Batteries</div><div class="value" id="finalBatteries" style="color:#4ade80">0</div></div>
-          <div class="plate"><div class="label">Distance</div><div class="value" id="finalDist">0<small> m</small></div></div>
-        </div>
-        <button class="bigbtn amber" id="btnAgain">↻ &nbsp;PLAY AGAIN</button>
-        <p class="keys">Tip: swipe up to leap over traffic — cars in your lane are spaced so you always land clear before the next one. Swipe down mid-jump to drop fast into a gap. All traffic cars are your four sedans — amarillo, azul, gris y rojo — all the same height, so one clean jump clears any of them. Turbo cuts out while you are in the air, so jump at cruise speed and the turbo is yours again the moment you land.</p>
+    <div class="overlay hidden" id="tutorialCard" role="dialog" aria-modal="true" aria-labelledby="tutTitle" aria-hidden="true">
+      <div class="card tutorial">
+        <h2 id="tutTitle">CÓMO SE MANEJA</h2>
+        <ol class="tut-steps">
+          <li><span class="tut-ico" aria-hidden="true">👆</span><span><b>Toca a la izquierda o a la derecha</b> (o desliza) para cambiar de carril.</span></li>
+          <li><span class="tut-ico" aria-hidden="true">⬆️</span><span><b>Desliza hacia arriba</b> para saltar por encima de un carro o una barrera. Hacia abajo, caes rápido.</span></li>
+          <li><span class="tut-ico" aria-hidden="true">🔥</span><span><b>Mantén el dedo</b> en la pantalla para el TURBO. En el aire se apaga.</span></li>
+          <li><span class="tut-ico" aria-hidden="true">⚡</span><span><b>Recoge baterías</b>: +75 puntos. Tienes 3 vidas.</span></li>
+        </ol>
+        <button class="bigbtn" id="btnTutorialOk">¡ENTENDIDO, A JUGAR!</button>
       </div>
     </div>
 
-    <div class="overlay hidden" id="pauseCard" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+    <div class="overlay hidden" id="overCard" role="dialog" aria-modal="true" aria-labelledby="overTitle" aria-hidden="true">
+      <div class="card">
+        <h2 id="overTitle">FIN DE LA PARTIDA</h2>
+        <p id="newBest">★ ¡Nuevo récord! ★</p>
+        <div class="finalstats">
+          <div class="plate"><div class="label">Puntos</div><div class="value" id="finalScore">0</div></div>
+          <div class="plate"><div class="label">Baterías</div><div class="value" id="finalBatteries" style="color:#4ade80">0</div></div>
+          <div class="plate"><div class="label">Distancia</div><div class="value" id="finalDist">0<small> m</small></div></div>
+        </div>
+        <p class="over-best" data-best-wrap hidden>Récord: <b data-best>0</b></p>
+        <button class="bigbtn amber" id="btnAgain">↻ &nbsp;JUGAR OTRA VEZ</button>
+        <button class="bigbtn ghost" id="btnOverMenu">VOLVER AL INICIO</button>
+        <p class="keys">Consejo: desliza hacia arriba para saltar el tráfico — los carros de tu carril van separados para que siempre aterrices libre antes del siguiente. Desliza hacia abajo en pleno salto para caer rápido en un hueco. El turbo se corta en el aire: salta a velocidad normal y el turbo vuelve en cuanto aterrizas.</p>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="pauseCard" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" aria-hidden="true">
       <div class="card">
         <h2 id="pauseTitle">PAUSA</h2>
-        <p class="paused-score">Puntuación: <b id="pausedScore">0</b></p>
+        <p class="paused-score" id="pausedLine">Puntuación: <b id="pausedScore">0</b></p>
         <div class="settings-list">
           <div class="setting-row">
             <div class="s-label">
               <span class="s-icon"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
               <span>Música de fondo<small>Tema synthwave en bucle</small></span>
             </div>
-            <button class="toggle on" id="toggleMusic" role="switch" aria-checked="true" aria-label="Música de fondo"><span class="t-state t-on">ON</span><span class="knob"></span><span class="t-state t-off">OFF</span></button>
+            <button class="toggle on" id="toggleMusic" role="switch" aria-checked="true" aria-label="Música de fondo"><span class="t-state t-on">SÍ</span><span class="knob"></span><span class="t-state t-off">NO</span></button>
           </div>
           <div class="setting-row">
             <div class="s-label">
               <span class="s-icon"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.6 5.4a9 9 0 0 1 0 13.2"/></svg></span>
               <span>Efectos de sonido<small>Turbo, salto, choques y baterías</small></span>
             </div>
-            <button class="toggle on" id="toggleSfx" role="switch" aria-checked="true" aria-label="Efectos de sonido"><span class="t-state t-on">ON</span><span class="knob"></span><span class="t-state t-off">OFF</span></button>
+            <button class="toggle on" id="toggleSfx" role="switch" aria-checked="true" aria-label="Efectos de sonido"><span class="t-state t-on">SÍ</span><span class="knob"></span><span class="t-state t-off">NO</span></button>
           </div>
+          <div class="setting-row">
+            <div class="s-label">
+              <span class="s-icon"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 9v6M21 9v6"/></svg></span>
+              <span>Vibración<small>Al chocar y al recoger baterías</small></span>
+            </div>
+            <button class="toggle on" id="toggleHaptics" role="switch" aria-checked="true" aria-label="Vibración"><span class="t-state t-on">SÍ</span><span class="knob"></span><span class="t-state t-off">NO</span></button>
+          </div>
+        </div>
+        <div class="picker">
+          <div class="picker-head"><span class="picker-title">Calidad gráfica</span><span class="picker-value" data-quality-name>Auto</span></div>
+          <div class="quality-options" role="group" aria-label="Elige la calidad gráfica">
+            <button type="button" class="quality-opt active" data-quality="auto" aria-pressed="true">Auto</button>
+            <button type="button" class="quality-opt" data-quality="baja" aria-pressed="false">Baja</button>
+            <button type="button" class="quality-opt" data-quality="media" aria-pressed="false">Media</button>
+            <button type="button" class="quality-opt" data-quality="alta" aria-pressed="false">Alta</button>
+          </div>
+          <p class="picker-note">Si el juego va a tirones, prueba Media o Baja. Auto la ajusta sola.</p>
         </div>
         <div class="picker">
           <div class="picker-head"><span class="picker-title">Pista</span><span class="picker-value" data-track-name>Ciudad Neón · Noche</span></div>
           <div class="track-options" role="group" aria-label="Elige la pista">
-            <button type="button" class="track-opt active" data-track="neon"><span class="track-prev prev-neon"></span><span class="track-name">Ciudad Neón</span><span class="track-sub">Noche</span></button>
-            <button type="button" class="track-opt" data-track="desert"><span class="track-prev prev-desert"></span><span class="track-name">Desierto</span><span class="track-sub">Atardecer</span></button>
-            <button type="button" class="track-opt" data-track="coast"><span class="track-prev prev-coast"></span><span class="track-name">Costa Azul</span><span class="track-sub">Día</span></button>
+              <button type="button" class="track-opt active" data-track="neon"><span class="track-prev prev-neon"></span><span class="track-name">Ciudad Neón</span><span class="track-sub">Noche</span></button>
+              <button type="button" class="track-opt" data-track="desert"><span class="track-prev prev-desert"></span><span class="track-name">Desierto</span><span class="track-sub">Atardecer</span></button>
+              <button type="button" class="track-opt" data-track="coast"><span class="track-prev prev-coast"></span><span class="track-name">Costa Azul</span><span class="track-sub">Día</span></button>
           </div>
         </div>
         <div class="picker">
           <div class="picker-head"><span class="picker-title">Color de tu carro</span><span class="picker-value" data-color-name>Blanco original</span></div>
           <div class="color-options" role="group" aria-label="Elige el color de tu carro">
-            <button type="button" class="color-opt active" data-color="#cccfd4" data-color-label="Blanco original" style="--sw:#cccfd4" aria-label="Blanco original"></button>
-            <button type="button" class="color-opt" data-color="#e02030" data-color-label="Rojo" style="--sw:#e02030" aria-label="Rojo"></button>
-            <button type="button" class="color-opt" data-color="#1d6fe0" data-color-label="Azul" style="--sw:#1d6fe0" aria-label="Azul"></button>
-            <button type="button" class="color-opt" data-color="#f5c518" data-color-label="Amarillo" style="--sw:#f5c518" aria-label="Amarillo"></button>
-            <button type="button" class="color-opt" data-color="#22c55e" data-color-label="Verde" style="--sw:#22c55e" aria-label="Verde"></button>
-            <button type="button" class="color-opt" data-color="#f97316" data-color-label="Naranja" style="--sw:#f97316" aria-label="Naranja"></button>
-            <button type="button" class="color-opt" data-color="#ec4899" data-color-label="Rosa" style="--sw:#ec4899" aria-label="Rosa"></button>
-            <button type="button" class="color-opt" data-color="#17181c" data-color-label="Negro" style="--sw:#17181c" aria-label="Negro"></button>
+              <button type="button" class="color-opt active" data-color="#cccfd4" data-color-label="Blanco original" style="--sw:#cccfd4" aria-label="Blanco original"></button>
+              <button type="button" class="color-opt" data-color="#e02030" data-color-label="Rojo" style="--sw:#e02030" aria-label="Rojo"></button>
+              <button type="button" class="color-opt" data-color="#1d6fe0" data-color-label="Azul" style="--sw:#1d6fe0" aria-label="Azul"></button>
+              <button type="button" class="color-opt" data-color="#f5c518" data-color-label="Amarillo" style="--sw:#f5c518" aria-label="Amarillo"></button>
+              <button type="button" class="color-opt" data-color="#22c55e" data-color-label="Verde" style="--sw:#22c55e" aria-label="Verde"></button>
+              <button type="button" class="color-opt" data-color="#f97316" data-color-label="Naranja" style="--sw:#f97316" aria-label="Naranja"></button>
+              <button type="button" class="color-opt" data-color="#ec4899" data-color-label="Rosa" style="--sw:#ec4899" aria-label="Rosa"></button>
+              <button type="button" class="color-opt" data-color="#17181c" data-color-label="Negro" style="--sw:#17181c" aria-label="Negro"></button>
           </div>
         </div>
         <div class="pause-actions">
@@ -164,8 +211,13 @@
 
     <div id="err" role="alert"></div>
 
-        <script src="assets/vendor/babylon.js"></script>
-    <script src="assets/vendor/babylonjs.loaders.min.js"></script>
+    <script src="assets/vendor/babylon.custom.min.js"></script>
     <script src="js/game.js"></script>
+    <script>
+      // Modo sin conexión / "Añadir a pantalla de inicio" (PWA)
+      if('serviceWorker' in navigator && location.protocol !== 'file:'){
+        window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+      }
+    </script>
   </body>
 </html>

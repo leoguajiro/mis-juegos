@@ -1,4 +1,13 @@
 
+      /* ---------- Fuentes propias (assets/fonts, licencia OFL) ----------
+         Servidas desde el juego: sin Google Fonts y válidas sin conexión.
+         Si no cargan, el fallback es una fuente del sistema parecida. */
+      @font-face{ font-family:"Orbitron"; font-style:normal; font-weight:600; font-display:swap; src:url(../assets/fonts/orbitron-latin-600-normal.woff2) format("woff2"); }
+      @font-face{ font-family:"Orbitron"; font-style:normal; font-weight:800; font-display:swap; src:url(../assets/fonts/orbitron-latin-800-normal.woff2) format("woff2"); }
+      @font-face{ font-family:"Rajdhani"; font-style:normal; font-weight:500; font-display:swap; src:url(../assets/fonts/rajdhani-latin-500-normal.woff2) format("woff2"); }
+      @font-face{ font-family:"Rajdhani"; font-style:normal; font-weight:600; font-display:swap; src:url(../assets/fonts/rajdhani-latin-600-normal.woff2) format("woff2"); }
+      @font-face{ font-family:"Rajdhani"; font-style:normal; font-weight:700; font-display:swap; src:url(../assets/fonts/rajdhani-latin-700-normal.woff2) format("woff2"); }
+
       :root{
         --cyan:#22d3ee; --cyan-dim:#0e7490; --magenta:#f472b6; --amber:#fb923c;
         --green:#4ade80; --ink:#04060f; --plate:rgba(6,14,28,.58); --line:rgba(34,211,238,.38);
@@ -7,8 +16,8 @@
       html,body{ height:100%; }
       body{
         margin:0; background:var(--ink); color:#e6f6ff; overflow:hidden;
-        font-family:"Rajdhani","Segoe UI",system-ui,sans-serif;
-        user-select:none; -webkit-user-select:none; touch-action:none;
+        font-family:"Rajdhani","Segoe UI","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+        user-select:none; -webkit-user-select:none; touch-action:manipulation; overscroll-behavior:none;
       }
       #renderCanvas{ position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; outline:none; image-rendering:auto; }
       /* Sharper HUD plates for the HD build */
@@ -26,7 +35,7 @@
         backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
         box-shadow:0 0 18px rgba(34,211,238,.12) inset, 0 4px 14px rgba(0,0,0,.35); }
       .plate .label{ font-size:11px; letter-spacing:.22em; text-transform:uppercase; color:#9fd8e8; font-weight:600; }
-      .plate .value{ font-family:"Orbitron",monospace; font-weight:800; font-size:22px; line-height:1.15; color:#fff;
+      .plate .value{ font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:22px; line-height:1.15; color:#fff;
         text-shadow:0 0 14px rgba(34,211,238,.55); font-variant-numeric:tabular-nums; }
       #batteryVal{ color:var(--green); text-shadow:0 0 12px rgba(74,222,128,.5); }
       #hearts{ display:flex; gap:3px; justify-content:center; align-items:center; min-height:25px; padding-top:2px; }
@@ -37,7 +46,7 @@
       #speedTrack{ height:4px; background:rgba(34,211,238,.16); border-radius:2px; overflow:hidden; }
       #speedFill{ height:100%; width:12%; background:linear-gradient(90deg,var(--cyan-dim),var(--cyan),var(--amber)); }
       #turboWrap{ text-align:center; height:30px; padding-top:6px; }
-      #turboBadge{ display:inline-block; font-family:"Orbitron",monospace; font-weight:800; font-size:14px; letter-spacing:.34em;
+      #turboBadge{ display:inline-block; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:14px; letter-spacing:.34em;
         color:#fff; padding:3px 14px 3px 18px; border:1px solid rgba(251,146,60,.75); border-radius:6px;
         background:rgba(80,30,4,.5); text-shadow:0 0 12px rgba(251,146,60,.95);
         box-shadow:0 0 22px rgba(251,146,60,.45); opacity:0; transform:scale(.85); transition:opacity .12s, transform .12s; }
@@ -75,18 +84,18 @@
       .toggle .knob{ position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#94a3b8; transition:left .18s ease, background .18s ease, box-shadow .18s ease; }
       .toggle.on{ background:rgba(34,211,238,.38); border-color:var(--cyan); }
       .toggle.on .knob{ left:29px; background:#fff; box-shadow:0 0 12px rgba(34,211,238,.9); }
-      .toggle .t-state{ position:absolute; top:50%; transform:translateY(-50%); font-family:"Orbitron",monospace; font-size:8px; font-weight:800; letter-spacing:.06em; color:#e6f6ff; }
+      .toggle .t-state{ position:absolute; top:50%; transform:translateY(-50%); font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-size:8px; font-weight:800; letter-spacing:.06em; color:#e6f6ff; }
       .toggle .t-on{ left:7px; opacity:0; } .toggle .t-off{ right:6px; opacity:1; }
       .toggle.on .t-on{ opacity:1; } .toggle.on .t-off{ opacity:0; }
       .pause-actions{ display:grid; gap:10px; }
       .bigbtn.secondary{ background:rgba(6,18,32,.7); color:#e6f6ff; border:1px solid var(--line); box-shadow:none; }
       .bigbtn.ghost{ background:transparent; color:#9fd8e8; border:1px solid rgba(255,255,255,.16); box-shadow:none; font-size:14px; padding:12px 20px; min-height:46px; }
-      .paused-score{ font-size:14px; color:#9fd8e8; margin:2px 0 0; } .paused-score b{ color:#fff; font-family:"Orbitron",monospace; }
+      .paused-score{ font-size:14px; color:#9fd8e8; margin:2px 0 0; } .paused-score b{ color:#fff; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; }
 
       /* ---------- Track & car-colour pickers ---------- */
       .picker{ text-align:left; margin:0 0 13px; }
       .picker-head{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:0 0 7px; }
-      .picker-title{ font-family:"Orbitron",monospace; font-size:11.5px; font-weight:800; letter-spacing:.22em; text-transform:uppercase; color:#9fd8e8; }
+      .picker-title{ font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-size:11.5px; font-weight:800; letter-spacing:.22em; text-transform:uppercase; color:#9fd8e8; }
       .picker-value{ font-size:13.5px; font-weight:700; color:#fff; text-align:right; }
       .track-options{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
       .track-opt{ appearance:none; border:1.5px solid rgba(34,211,238,.28); background:rgba(255,255,255,.04); border-radius:10px;
@@ -128,7 +137,7 @@
       /* Slide only — never opacity, so the menu's controls are never
          momentarily transparent while the animation runs. */
       @keyframes menuIn{ from{ transform:translateY(12px); } to{ transform:none; } }
-      .menu-logo{ margin:0; font-family:"Orbitron",monospace; font-weight:800; line-height:.98;
+      .menu-logo{ margin:0; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; line-height:.98;
         font-size:clamp(42px, 12.5vw, 60px); letter-spacing:.04em; color:#fff;
         text-shadow:0 0 26px rgba(34,211,238,.75); }
       .menu-logo span{ color:var(--magenta); text-shadow:0 0 26px rgba(244,114,182,.85); }
@@ -149,7 +158,7 @@
       #btnStart{ width:100%; border-radius:999px; padding:17px 30px; font-size:19px; letter-spacing:.14em; min-height:58px; }
       .menu-hints{ display:flex; flex-wrap:wrap; justify-content:center; gap:5px 16px;
         font-size:13.5px; font-weight:600; color:#a9cede; text-shadow:0 1px 6px rgba(0,0,0,.85); }
-      .menu-hints b{ color:#67e8f9; font-family:"Orbitron",monospace; font-size:11.5px; font-weight:800; margin-right:4px; }
+      .menu-hints b{ color:#67e8f9; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-size:11.5px; font-weight:800; margin-right:4px; }
       .menu-hints .h-turbo b{ color:var(--amber); } .menu-hints .h-batt b{ color:var(--green); }
       .howto-details summary{ cursor:pointer; list-style:none; -webkit-tap-highlight-color:transparent;
         font-size:13px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:#8fb8c9; padding:2px 0; }
@@ -159,7 +168,7 @@
         border-radius:12px; padding:13px 15px; display:grid; gap:6px;
         backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
       .howto-panel div{ display:flex; gap:10px; align-items:baseline; font-size:14.5px; color:#d9f2fb; font-weight:500; }
-      .howto-panel .k{ flex:0 0 46px; text-align:center; font-family:"Orbitron",monospace; font-size:11px; font-weight:800; color:var(--cyan);
+      .howto-panel .k{ flex:0 0 46px; text-align:center; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-size:11px; font-weight:800; color:var(--cyan);
         border:1px solid var(--line); border-radius:6px; padding:3px 0; background:rgba(8,47,73,.5); }
       .howto-panel .keys-line{ display:block; font-size:12.5px; color:#8fb8c9; line-height:1.5; }
       .howto-panel .keys-line b{ color:#d9f2fb; }
@@ -173,17 +182,17 @@
         background:rgba(4,10,22,.78); border:1px solid var(--line); border-radius:14px; padding:22px 22px 18px;
         backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
         box-shadow:0 0 42px rgba(34,211,238,.16), 0 18px 50px rgba(0,0,0,.55); }
-      .card h1{ margin:0 0 4px; font-family:"Orbitron",monospace; font-weight:800; font-size:33px; letter-spacing:.05em; color:#fff;
+      .card h1{ margin:0 0 4px; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:33px; letter-spacing:.05em; color:#fff;
         text-shadow:0 0 22px rgba(34,211,238,.75); }
       .card h1 span{ color:var(--magenta); text-shadow:0 0 22px rgba(244,114,182,.8); }
-      .card h2{ margin:0 0 6px; font-family:"Orbitron",monospace; font-weight:800; font-size:30px; letter-spacing:.08em; color:#fff;
+      .card h2{ margin:0 0 6px; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:30px; letter-spacing:.08em; color:#fff;
         text-shadow:0 0 20px rgba(239,68,68,.75); }
       .tagline{ margin:6px 0 14px; font-size:16.5px; line-height:1.4; color:#c9e9f5; font-weight:500; }
       .howto{ text-align:left; margin:0 auto 16px; max-width:330px; display:grid; gap:7px; }
       .howto div{ display:flex; gap:10px; align-items:baseline; font-size:15.5px; color:#d9f2fb; font-weight:500; }
-      .howto .k{ flex:0 0 52px; text-align:center; font-family:"Orbitron",monospace; font-size:12px; font-weight:800; color:var(--cyan);
+      .howto .k{ flex:0 0 52px; text-align:center; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-size:12px; font-weight:800; color:var(--cyan);
         border:1px solid var(--line); border-radius:6px; padding:3px 0; background:rgba(8,47,73,.5); }
-      .bigbtn{ font-family:"Orbitron",monospace; font-weight:800; font-size:17px; letter-spacing:.1em; color:#04121c;
+      .bigbtn{ font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:17px; letter-spacing:.1em; color:#04121c;
         background:linear-gradient(180deg,#67e8f9,#22d3ee); border:none; border-radius:10px; padding:15px 30px; cursor:pointer;
         box-shadow:0 0 26px rgba(34,211,238,.5), 0 8px 20px rgba(0,0,0,.45); min-height:52px; }
       .bigbtn:active{ transform:scale(.96); }
@@ -191,7 +200,7 @@
       .keys{ margin:13px 0 0; font-size:13px; color:#8fb8c9; line-height:1.5; }
       .keys b{ color:#d9f2fb; }
       .engine-line{ margin:10px 0 0; font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:#5f87a0; }
-      #newBest{ display:none; margin:2px 0 8px; font-family:"Orbitron",monospace; font-size:14px; font-weight:800; letter-spacing:.14em; color:var(--amber);
+      #newBest{ display:none; margin:2px 0 8px; font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-size:14px; font-weight:800; letter-spacing:.14em; color:var(--amber);
         text-shadow:0 0 14px rgba(251,146,60,.8); }
       .finalstats{ display:flex; gap:8px; justify-content:center; margin:10px 0 16px; }
       .finalstats .plate{ flex:1; }
@@ -206,7 +215,7 @@
         transition:opacity .55s ease; padding:20px; }
       #loadingScreen.done{ opacity:0; pointer-events:none; }
       .load-inner{ text-align:center; width:100%; max-width:360px; }
-      .load-logo{ font-family:"Orbitron",monospace; font-weight:800; font-size:31px; letter-spacing:.05em; color:#fff;
+      .load-logo{ font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:31px; letter-spacing:.05em; color:#fff;
         text-shadow:0 0 24px rgba(34,211,238,.8); margin:0 0 2px; }
       .load-logo span{ color:var(--magenta); text-shadow:0 0 24px rgba(244,114,182,.85); }
       .load-sub{ font-size:13px; letter-spacing:.3em; text-transform:uppercase; color:#5f87a0; margin:0 0 30px; }
@@ -214,7 +223,7 @@
         border:3px solid rgba(34,211,238,.16); border-top-color:var(--cyan); border-right-color:var(--magenta);
         animation:loadspin .85s linear infinite; box-shadow:0 0 22px rgba(34,211,238,.22); }
       @keyframes loadspin{ to{ transform:rotate(360deg); } }
-      .load-word{ font-family:"Orbitron",monospace; font-weight:800; font-size:21px; letter-spacing:.42em; color:#e6f6ff;
+      .load-word{ font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:21px; letter-spacing:.42em; color:#e6f6ff;
         text-shadow:0 0 16px rgba(34,211,238,.65); margin:0 0 14px; padding-left:.42em; }
       .load-word .dots i{ font-style:normal; animation:loadblink 1.2s infinite; }
       .load-word .dots i:nth-child(2){ animation-delay:.2s; } .load-word .dots i:nth-child(3){ animation-delay:.4s; }
@@ -226,7 +235,7 @@
         box-shadow:0 0 14px rgba(34,211,238,.65); transition:width .18s ease; }
       .load-meta{ display:flex; justify-content:space-between; align-items:baseline; margin-top:9px; }
       #loadStatus{ font-size:14.5px; font-weight:600; color:#9fd8e8; text-align:left; }
-      #loadPct{ font-family:"Orbitron",monospace; font-weight:800; font-size:16px; color:#fff; text-shadow:0 0 12px rgba(34,211,238,.6); }
+      #loadPct{ font-family:"Orbitron","Eurostile","Bank Gothic","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:16px; color:#fff; text-shadow:0 0 12px rgba(34,211,238,.6); }
       .load-tip{ margin:26px 0 0; font-size:13.5px; color:#7fa6ba; line-height:1.5; }
       .load-tip b{ color:#c9e9f5; }
       @media (prefers-reduced-motion: reduce){
@@ -241,3 +250,56 @@
         #turboBadge, #flash{ transition:none; }
       }
     
+      /* ================= v2 additions ================= */
+      [hidden]{ display:none !important; }
+      .sr-only{ position:absolute !important; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+      /* Visible keyboard focus (mouse / touch clicks don't show it) */
+      button:focus-visible, summary:focus-visible, a:focus-visible{ outline:2px solid rgba(255,255,255,.92); outline-offset:4px; }
+      #renderCanvas:focus{ outline:none; }
+
+      /* Overlays scroll on small phones (they used to be locked by the
+         global touch blocker). */
+      .overlay{ touch-action:pan-y; overscroll-behavior:contain; }
+      .card, .menu{ overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; }
+      .card{ max-height:calc(100dvh - 40px); }
+
+      /* Speed number under the bar */
+      #speedNum{ display:flex; justify-content:flex-end; align-items:baseline; gap:4px; margin-top:4px;
+        font-family:"Orbitron","Eurostile","Segoe UI",system-ui,sans-serif; color:#cffafe; text-shadow:0 0 10px rgba(34,211,238,.55); }
+      #speedNum b{ font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; min-width:3ch; text-align:right; }
+      #speedNum span{ font-size:10px; letter-spacing:.18em; color:#9fd8e8; }
+
+      /* Costa Azul is a bright daylight track: keep the speed read-out legible on the pale sky */
+      body.track-coast #speedNum{ color:#fff; text-shadow:0 1px 3px rgba(4,24,60,.95), 0 0 10px rgba(4,24,60,.6); }
+      body.track-coast #speedNum span{ color:#e8f5ff; }
+      body.track-coast #speedTrack{ background:rgba(6,30,70,.38); }
+
+      /* Best score */
+      .menu-best{ margin:10px 0 0; font-family:"Orbitron","Eurostile","Segoe UI",system-ui,sans-serif; font-size:13px; font-weight:800; letter-spacing:.14em;
+        color:var(--amber); text-shadow:0 0 12px rgba(251,146,60,.7), 0 2px 8px rgba(0,0,0,.8); }
+      .menu-best b{ color:#fff; }
+      .over-best{ margin:-4px 0 12px; font-size:14px; color:#9fd8e8; } .over-best b{ color:#fff; font-family:"Orbitron","Eurostile","Segoe UI",system-ui,sans-serif; }
+      #overCard .bigbtn{ width:100%; }
+      #overCard .bigbtn.ghost{ margin-top:10px; }
+
+      /* Quality selector */
+      .quality-options{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+      .quality-opt{ appearance:none; border:1.5px solid rgba(34,211,238,.28); background:rgba(255,255,255,.04); border-radius:10px;
+        padding:10px 4px; cursor:pointer; color:#e6f6ff; font-family:inherit; font-weight:700; font-size:15px; min-height:44px; }
+      .quality-opt.active{ border-color:var(--cyan); background:rgba(34,211,238,.13); box-shadow:0 0 14px rgba(34,211,238,.28); }
+      .quality-opt:active{ transform:scale(.97); }
+
+      /* Tutorial */
+      #tutorialCard{ z-index:13; background:rgba(2,6,16,.62); }
+      .tutorial h2{ text-shadow:0 0 20px rgba(34,211,238,.75) !important; font-size:24px !important; }
+      .tut-steps{ list-style:none; margin:14px 0 18px; padding:0; display:grid; gap:10px; text-align:left; }
+      .tut-steps li{ display:flex; gap:12px; align-items:center; font-size:16px; line-height:1.35; color:#d9f2fb;
+        background:rgba(255,255,255,.05); border:1px solid rgba(34,211,238,.22); border-radius:10px; padding:10px 12px; }
+      .tut-steps b{ color:#fff; }
+      .tut-ico{ font-size:24px; flex:0 0 32px; text-align:center; }
+      #btnTutorialOk{ width:100%; }
+      .bigbtn.ghost.small{ margin-top:8px; font-size:12px; min-height:40px; padding:9px 14px; }
+      #err{ cursor:pointer; }
+      body.dlg-open #btnSettings{ display:none; }
+      #pauseCard .color-options{ gap:7px; flex-wrap:nowrap; justify-content:space-between; }
+      #pauseCard .color-opt{ width:34px; height:34px; flex:0 0 auto; }
