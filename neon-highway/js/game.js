@@ -1285,7 +1285,16 @@
     var desertNodes = [], desertRows = [];
     var desertSkyPlane = null, desertSandTex = null, desertAsphalt = null, desertDashRow = null;
     var DESERT_SAND_TILE = 24;
-    var DESERT_SKY_W = 1800, DESERT_SKY_H = 500, DESERT_SKY_DOWN = 70, DESERT_SKY_DIST = 680;
+    /* The sky plane must cover the widest vertical FOV the camera ever
+       uses. In portrait, baseFov is 1.36 rad and turbo adds up to 0.36,
+       so half-FOV is ~49°; the camera also looks ~7° down. The old
+       500-tall plane only reached ~32° above the camera, so turbo
+       opened a band of clearColor (the warm haze, #e6c39c) across the
+       top of the screen — the “the view drops” bug on iPhone. These
+       sizes cover ~67° up and ~16° down, plus landscape width. The
+       painted texture is still keyed to elevation in degrees, so the
+       sun and clouds stay where they were. */
+    var DESERT_SKY_W = 4000, DESERT_SKY_H = 1800, DESERT_SKY_DOWN = 200, DESERT_SKY_DIST = 680;
     function desertPropLevel(){ var q = QUALITY[qualityActive] || QUALITY.alta; return q.props === undefined ? 2 : q.props; }
     function desertSkyTexture(){
       var W = 2048, H = 1024;
