@@ -400,9 +400,9 @@
        even at the lowest render scale, steps down one preset by itself.
        A manual pick is respected and only the render scale adapts. */
     var QUALITY = {
-      baja:  { label: 'Baja',  dpr: 1,    maxScale: 1.6,  shadows: false, shadowSize: 512,  msaa: 1, bloom: false, glow: false, glowKernel: 8,  sharpen: false, water: 0 },
-      media: { label: 'Media', dpr: 1.5,  maxScale: 1.4,  shadows: true,  shadowSize: 1024, msaa: 2, bloom: true,  glow: true,  glowKernel: 12, sharpen: true, water: 1 },
-      alta:  { label: 'Alta',  dpr: 2,    maxScale: 1.22, shadows: true,  shadowSize: 2048, msaa: 4, bloom: true,  glow: true,  glowKernel: 20, sharpen: true, water: 2 }
+      baja:  { label: 'Baja',  dpr: 1,    maxScale: 1.6,  shadows: false, shadowSize: 512,  msaa: 1, bloom: false, glow: false, glowKernel: 8,  sharpen: false, water: 0, props: 0 },
+      media: { label: 'Media', dpr: 1.5,  maxScale: 1.4,  shadows: true,  shadowSize: 1024, msaa: 2, bloom: true,  glow: true,  glowKernel: 12, sharpen: true, water: 1, props: 1 },
+      alta:  { label: 'Alta',  dpr: 2,    maxScale: 1.22, shadows: true,  shadowSize: 2048, msaa: 4, bloom: true,  glow: true,  glowKernel: 20, sharpen: true, water: 2, props: 2 }
     };
     var QUALITY_ORDER = ['baja', 'media', 'alta'];
     var qualityChoice = loadPref('quality', 'auto'); // auto | baja | media | alta
@@ -597,6 +597,7 @@
         try{ glow.isEnabled = q.glow; glow.blurKernelSize = q.glowKernel; }catch(e){}
       }
       if(typeof applyCoastQuality === 'function') applyCoastQuality();
+      if(typeof applyDesertQuality === 'function') applyDesertQuality();
       syncQualityUI();
     }
     function syncQualityUI(){
@@ -977,142 +978,6 @@
       }
     })();
 
-    /* Desert scenery — only visible on the Desierto track. Where the
-       other tracks have the city — towers, neon signs, street lamps —
-       the desert has smooth sand dunes rolling on both sides of the
-       road, flat-topped mesas on the horizon, saguaro cacti and rocks
-       scattered along the shoulders. Everything is plain matte
-       geometry: no emissive, no glow layer, so the desert reads as a
-       real place instead of a recoloured city. The set scrolls and
-       recycles with the same spans as the city set, so switching to
-       the desert mid-run always finds it already laid out, and
-       applyTrack enables/disables the two sets as one swap. */
-    var duneMat = stdMat('dune', { color: '#cf9250', specular: '#8a5a26' });
-    duneMat.specularPower = 8;
-    var duneMat2 = stdMat('dune2', { color: '#bd7f3e', specular: '#7a4c20' });
-    duneMat2.specularPower = 8;
-    var mesaMat = stdMat('mesa', { color: '#9c5636', specular: '#5f3018' });
-    mesaMat.specularPower = 6;
-    var mesaBaseMat = stdMat('mesaBase', { color: '#b3814c', specular: '#6e4a24' });
-    mesaBaseMat.specularPower = 6;
-    var mesaCapMat = stdMat('mesaCap', { color: '#7e4226', specular: '#4a2412' });
-    mesaCapMat.specularPower = 6;
-    var cactusMat = stdMat('cactus', { color: '#3f7d3c', specular: '#2c5a2a' });
-    cactusMat.specularPower = 18;
-    var rockMat = stdMat('desertRock', { color: '#7d6a55', specular: '#4a3d2f' });
-    rockMat.specularPower = 10;
-    var dunes = [], mesas = [], desertNear = [];
-    (function buildDesert(){
-      // Rolling dunes on both sides, in the towers' positions
-      for(var i=0;i<16;i++){
-        var side = i % 2 === 0 ? -1 : 1;
-        var hw = 8 + Math.random() * 9;
-        var d = BABYLON.MeshBuilder.CreateSphere('dune', { diameter: 1, segments: 14 }, scene);
-        d.scaling.set(hw * 2, 2.6 + Math.random() * 4.2, 11 + Math.random() * 10);
-        d.position.set(side * (10 + hw + Math.random() * 9), -0.7, -24 + Math.floor(i / 2) * 22 + Math.random() * 5);
-        d.material = i % 3 === 0 ? duneMat2 : duneMat;
-        d.isPickable = false; d.setEnabled(false);
-        dunes.push(d);
-      }
-      // Distant rock formations on the horizon (the mega-towers' slot).
-      // NOT plain cones: each one is stacked rock layers — a sandy talus
-      // base, a red cliff band and, on the flat-topped ones, a darker
-      // caprock slab — and every layer's wall is pushed in and out with
-      // sine waves around its circumference (same seed per mesa, so the
-      // strata roughly line up) while the rim wobbles up and down. The
-      // silhouette comes out irregular, like a real desert butte,
-      // instead of a perfect geometric figure.
-      function jitterRock(mesh, seed, amp, rimAmp){
-        var pos = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-        var idx = mesh.getIndices();
-        if(!pos || !idx) return;
-        var maxY = -Infinity, k;
-        for(k=1;k<pos.length;k+=3) if(pos[k] > maxY) maxY = pos[k];
-        for(k=0;k<pos.length;k+=3){
-          var vx = pos[k], vy = pos[k+1], vz = pos[k+2];
-          var vr = Math.sqrt(vx * vx + vz * vz);
-          if(vr > 0.05){
-            var va = Math.atan2(vz, vx);
-            var vn = Math.sin(va * 3 + seed) * 0.55 + Math.sin(va * 5 + seed * 1.7) * 0.3 + Math.sin(va * 9 + seed * 2.9) * 0.15;
-            var vf = 1 + vn * amp;
-            pos[k] = vx * vf; pos[k+2] = vz * vf;
-            if(rimAmp && vy > maxY - 0.01) pos[k+1] = vy + (Math.sin(va * 4 + seed * 1.3) * 0.6 + Math.sin(va * 7 + seed * 2.1) * 0.4) * rimAmp;
-          }
-        }
-        var normals = [];
-        BABYLON.VertexData.ComputeNormals(pos, idx, normals);
-        mesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, pos, false);
-        mesh.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals, false);
-      }
-      function rockLayer(name, dTop, dBot, h, mat, seed, amp, rimAmp){
-        var m = BABYLON.MeshBuilder.CreateCylinder(name, { diameterTop: dTop, diameterBottom: dBot, height: h, tessellation: 26, heightSegments: 3 }, scene);
-        jitterRock(m, seed, amp, rimAmp);
-        m.material = mat; m.isPickable = false;
-        return m;
-      }
-      function makeMesa(){
-        var grp = new BABYLON.TransformNode('mesa', scene);
-        var seed = Math.random() * 20;
-        var totalH = 12 + Math.random() * 13;
-        var rb = 14 + Math.random() * 7; // base radius
-        var peak = Math.random() < 0.45; // some end in a rocky point, the rest keep a flat top
-        var baseH = totalH * 0.42, cliffH = totalH * 0.58;
-        var base = rockLayer('mesaBase', rb * 1.5, rb * 2.1, baseH, mesaBaseMat, seed, 0.13, 0);
-        base.position.y = baseH / 2; base.parent = grp;
-        var cliff = rockLayer('mesaCliff', peak ? rb * 0.4 : rb * 1.02, rb * 1.45, cliffH, mesaMat, seed + 0.7, 0.15, peak ? 0.9 : 0.55);
-        cliff.position.y = baseH + cliffH / 2 - baseH * 0.18; cliff.parent = grp;
-        if(!peak){
-          var capH = totalH * 0.13;
-          var cap = rockLayer('mesaCap', rb * 0.98, rb * 1.1, capH, mesaCapMat, seed + 1.4, 0.12, 0.5);
-          cap.position.y = baseH + cliffH - baseH * 0.18 + capH / 2 - 0.25; cap.parent = grp;
-        }
-        grp.rotation.y = Math.random() * Math.PI * 2;
-        return grp;
-      }
-      for(var j=0;j<6;j++){
-        var side2 = j % 2 === 0 ? -1 : 1;
-        var mesa = makeMesa();
-        mesa.position.set(side2 * (52 + Math.random() * 20), -0.6, -14 + j * 30);
-        mesa.setEnabled(false);
-        mesas.push(mesa);
-      }
-      // Saguaro cacti: a trunk plus zero, one or two raised arms
-      function makeCactus(){
-        var grp = new BABYLON.TransformNode('cactus', scene);
-        var h = 2.1 + Math.random() * 1.3;
-        var trunk = BABYLON.MeshBuilder.CreateCylinder('ctrunk', { diameterTop: 0.34, diameterBottom: 0.42, height: h, tessellation: 10 }, scene);
-        trunk.position.y = h / 2; trunk.material = cactusMat; trunk.parent = grp;
-        [-1, 1].forEach(function(sd){
-          if(Math.random() < 0.18) return; // some cacti keep just one arm
-          var ay = h * (0.45 + Math.random() * 0.2);
-          var ah = 0.7 + Math.random() * 0.6;
-          var armH = BABYLON.MeshBuilder.CreateCylinder('carmH', { diameter: 0.24, height: 0.55, tessellation: 8 }, scene);
-          armH.rotation.z = Math.PI / 2; armH.position.set(sd * 0.42, ay, 0); armH.material = cactusMat; armH.parent = grp;
-          var armV = BABYLON.MeshBuilder.CreateCylinder('carmV', { diameterTop: 0.2, diameterBottom: 0.24, height: ah, tessellation: 8 }, scene);
-          armV.position.set(sd * 0.68, ay + ah / 2, 0); armV.material = cactusMat; armV.parent = grp;
-        });
-        return grp;
-      }
-      for(var cix=0;cix<12;cix++){
-        var cside = cix % 2 === 0 ? -1 : 1;
-        var cg = makeCactus();
-        cg.position.set(cside * (7.6 + Math.random() * 5.5), 0, -14 + cix * 14 + Math.random() * 6);
-        cg.rotation.y = Math.random() * Math.PI * 2;
-        cg.setEnabled(false);
-        desertNear.push(cg);
-      }
-      // Scattered rocks along the shoulders
-      for(var rix=0;rix<10;rix++){
-        var rside = rix % 2 === 0 ? 1 : -1;
-        var rock = BABYLON.MeshBuilder.CreateIcoSphere('desertRock', { radius: 0.45 + Math.random() * 0.75, subdivisions: 1 }, scene);
-        rock.scaling.y = 0.55 + Math.random() * 0.3;
-        rock.position.set(rside * (6.8 + Math.random() * 6), 0.1, -10 + rix * 17 + Math.random() * 7);
-        rock.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-        rock.material = rockMat; rock.isPickable = false; rock.setEnabled(false);
-        desertNear.push(rock);
-      }
-    })();
-
     /* ================= Costa Azul scenery (only on that track) =================
        Daytime causeway over the open sea, built to match the reference
        photo: pale hazy horizon, light-blue sky with soft white clouds,
@@ -1390,6 +1255,660 @@
       // keep the extra dashes in phase with the pooled ones (period 5 m)
       var ph = ((dashes[0].position.z % 5) + 5) % 5;
       coastDashRow.position.z = ph;
+    }
+
+    /* ================= Desierto scenery (only on that track) =================
+       Midday desert highway built to match Leo's reference photo:
+       saturated blue sky with a high sun and puffy clouds, warm orange
+       sand, red sandstone mesas / buttes / pinnacles with horizontal
+       strata fading into a warm haze, a grainy grey asphalt road with
+       white lines and dusty edges, a wooden post-and-rail fence and
+       wooden power poles with sagging wires on the left, a dry-stacked
+       stone wall on the right, saguaros, agaves, dry bushes, rocks and
+       triangular warning signs (lizard / cactus).
+       Design notes (same approach as Costa Azul):
+       - Built lazily the first time the track is picked; the other two
+         tracks pay nothing for it.
+       - Sky = one textured PLANE glued to the camera (robust under
+         software GL, where the sphere dome rendered flat grey). Its
+         bottom edge is the same warm haze as the linear fog.
+       - Every prop family is ONE merged mesh (vertex colours, one shared
+         material) drawn with THIN INSTANCES: one draw call per family.
+         Each family is a "row" with a repeat period: the mesh slides
+         back by the distance driven modulo the period, so hundreds of
+         props scroll forever without moving hundreds of meshes.
+       - Quality: Baja drops the 'lod' props (about half), draws no
+         shadows and keeps the distance haze; Media/Alta add props and
+         let fence, poles, cacti, signs and rocks cast sun shadows. */
+    var DESERT_HAZE = '#e7dccd', DESERT_GROUND_HAZE = '#e6c39c'; // fog colour / far sand seen through the haze
+    var desertBuilt = false, desertOn = false;
+    var desertNodes = [], desertRows = [];
+    var desertSkyPlane = null, desertSandTex = null, desertAsphalt = null, desertDashRow = null;
+    var DESERT_SAND_TILE = 24;
+    var DESERT_SKY_W = 1800, DESERT_SKY_H = 500, DESERT_SKY_DOWN = 70, DESERT_SKY_DIST = 680;
+    function desertPropLevel(){ var q = QUALITY[qualityActive] || QUALITY.alta; return q.props === undefined ? 2 : q.props; }
+    function desertSkyTexture(){
+      var W = 2048, H = 1024;
+      var YH = Math.round((DESERT_SKY_H - DESERT_SKY_DOWN) / DESERT_SKY_H * H); // canvas row of the horizon
+      function rowAt(deg){ return Math.round((DESERT_SKY_H - DESERT_SKY_DOWN - Math.tan(deg * Math.PI / 180) * DESERT_SKY_DIST) / DESERT_SKY_H * H); }
+      function colAt(x){ return Math.round(W / 2 + x / DESERT_SKY_W * W); }
+      var dt = new BABYLON.DynamicTexture('desertSky', { width: W, height: H }, scene, false);
+      dt.wrapU = BABYLON.Texture.CLAMP_ADDRESSMODE; dt.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+      var g = dt.getContext();
+      var gr = g.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, '#3592d8');
+      gr.addColorStop(rowAt(28) / H, '#4aa3e0');
+      gr.addColorStop(rowAt(18) / H, '#7cbfe8');
+      gr.addColorStop(rowAt(10) / H, '#aed8ef');
+      gr.addColorStop(rowAt(5) / H, '#cbe4f1');
+      gr.addColorStop(rowAt(2) / H, '#d9e9f0');
+      gr.addColorStop((YH - 4) / H, '#e6e4de');
+      gr.addColorStop(YH / H, DESERT_HAZE); gr.addColorStop((YH + 10) / H, DESERT_GROUND_HAZE); gr.addColorStop(1, DESERT_GROUND_HAZE);
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      var rnd = mulberry32(19740612);
+      // soft cumulus: clusters of shaded puffs (white tops, slightly grey-blue bellies)
+      function puff(cx, cy, r, a){
+        var rg = g.createRadialGradient(cx, cy - r * 0.25, r * 0.1, cx, cy, r);
+        rg.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+        rg.addColorStop(0.55, 'rgba(250,252,255,' + (a * 0.85) + ')');
+        rg.addColorStop(0.85, 'rgba(225,236,248,' + (a * 0.4) + ')');
+        rg.addColorStop(1, 'rgba(220,232,246,0)');
+        g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, r, 0, 6.2832); g.fill();
+      }
+      function cumulus(cx, cy, w, h){
+        var n = Math.max(6, Math.round(w / 22)), i;
+        // flat grey-blue base
+        var bg = g.createLinearGradient(0, cy, 0, cy + h * 0.45);
+        bg.addColorStop(0, 'rgba(214,226,240,.55)'); bg.addColorStop(1, 'rgba(214,226,240,0)');
+        g.fillStyle = bg; g.beginPath(); g.ellipse(cx, cy + h * 0.12, w * 0.5, h * 0.28, 0, 0, 6.2832); g.fill();
+        for(i = 0; i < n; i++){
+          var t = i / (n - 1), px = cx - w / 2 + t * w + (rnd() - 0.5) * w * 0.08;
+          var bump = Math.sin(t * Math.PI); // taller in the middle
+          var r = h * (0.28 + 0.42 * bump) * (0.75 + rnd() * 0.5);
+          puff(px, cy - r * 0.35 * bump, r, 0.7 + rnd() * 0.3);
+        }
+        for(i = 0; i < n / 2; i++) puff(cx + (rnd() - 0.5) * w * 0.6, cy - h * (0.2 + rnd() * 0.35), h * (0.25 + rnd() * 0.2), 0.85);
+      }
+      function wisp(cx, cy, w, a){
+        for(var i = 0; i < 7; i++){
+          var px = cx + (rnd() - 0.5) * w, py = cy + (rnd() - 0.5) * 8;
+          g.save(); g.translate(px, py); g.scale(1, 0.18);
+          var rg = g.createRadialGradient(0, 0, 0, 0, 0, w * 0.3);
+          rg.addColorStop(0, 'rgba(255,255,255,' + a + ')'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = rg; g.beginPath(); g.arc(0, 0, w * 0.3, 0, 6.2832); g.fill(); g.restore();
+        }
+      }
+      // big puffy cloud upper-left, smaller ones along the middle band,
+      // one on the right edge, a few low ones near the haze; wisps everywhere
+      cumulus(colAt(-215), rowAt(22), 300, 110);
+      cumulus(colAt(-150), rowAt(15), 210, 70);
+      cumulus(colAt(-110), rowAt(11.5), 130, 40);
+      cumulus(colAt(-30), rowAt(7.5), 120, 34);
+      cumulus(colAt(40), rowAt(4.6), 90, 22);
+      cumulus(colAt(140), rowAt(7.0), 130, 34);
+      cumulus(colAt(235), rowAt(15), 200, 70);
+      cumulus(colAt(-420), rowAt(13), 220, 70);
+      cumulus(colAt(-600), rowAt(6), 160, 40);
+      cumulus(colAt(420), rowAt(10), 200, 60);
+      cumulus(colAt(620), rowAt(5), 170, 40);
+      cumulus(colAt(-280), rowAt(4), 120, 24);
+      cumulus(colAt(320), rowAt(3.5), 140, 24);
+      for(var wi = 0; wi < 12; wi++) wisp(rnd() * W, rowAt(3 + rnd() * 18), 120 + rnd() * 200, 0.08 + rnd() * 0.1);
+      // the sun: high, centre-right, with a wide glare (bloom is painted in
+      // so it shows on every quality level, even without the post pipeline)
+      var sx = colAt(100), sy = rowAt(24.5);
+      var gl = g.createRadialGradient(sx, sy, 0, sx, sy, 640);
+      gl.addColorStop(0, 'rgba(255,255,252,1)'); gl.addColorStop(0.07, 'rgba(255,254,246,.95)');
+      gl.addColorStop(0.18, 'rgba(255,250,235,.62)'); gl.addColorStop(0.42, 'rgba(252,246,232,.3)'); gl.addColorStop(0.7, 'rgba(250,244,232,.1)');
+      gl.addColorStop(1, 'rgba(255,245,225,0)');
+      g.fillStyle = gl; g.fillRect(sx - 640, sy - 640, 1280, 1280);
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(sx, sy, 34, 0, 6.2832); g.fill();
+      dt.update();
+      return dt;
+    }
+    function desertSandTexture(){
+      var S = 512;
+      var dt = new BABYLON.DynamicTexture('desertSand', { width: S, height: S }, scene, true);
+      dt.wrapU = dt.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+      var g = dt.getContext(), rnd = mulberry32(5150), i, x, y, v;
+      g.fillStyle = '#e4a15e'; g.fillRect(0, 0, S, S);
+      for(i = 0; i < 60; i++){ // broad light / dark patches
+        x = rnd() * S; y = rnd() * S; var rr = 40 + rnd() * 90, light = rnd() < 0.5;
+        var gg = g.createRadialGradient(x, y, 0, x, y, rr);
+        gg.addColorStop(0, light ? 'rgba(245,196,140,.35)' : 'rgba(196,122,70,.28)'); gg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gg;
+        for(var ox = -S; ox <= S; ox += S) for(var oy = -S; oy <= S; oy += S){ g.save(); g.translate(ox, oy); g.beginPath(); g.arc(x, y, rr, 0, 6.2832); g.fill(); g.restore(); }
+      }
+      for(i = 0; i < 260; i++){ // wind ripples
+        x = rnd() * S; y = rnd() * S; var len = 20 + rnd() * 50;
+        g.strokeStyle = rnd() < 0.5 ? 'rgba(170,100,55,.16)' : 'rgba(255,215,165,.22)'; g.lineWidth = 1 + rnd();
+        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + len / 2, y + (rnd() - 0.5) * 8, x + len, y + (rnd() - 0.5) * 4); g.stroke();
+      }
+      for(i = 0; i < 9000; i++){ // grains
+        v = rnd(); x = rnd() * S; y = rnd() * S;
+        g.fillStyle = v < 0.5 ? 'rgba(150,88,48,.35)' : 'rgba(255,225,180,.35)';
+        g.fillRect(x, y, 1.2, 1.2);
+      }
+      for(i = 0; i < 240; i++){ // pebbles
+        x = rnd() * S; y = rnd() * S;
+        g.fillStyle = 'rgba(' + (120 + rnd() * 60 | 0) + ',' + (70 + rnd() * 40 | 0) + ',' + (45 + rnd() * 25 | 0) + ',.8)';
+        g.beginPath(); g.ellipse(x, y, 1.2 + rnd() * 2.2, 1 + rnd() * 1.4, rnd() * 3, 0, 6.2832); g.fill();
+      }
+      dt.update();
+      return dt;
+    }
+    function desertAsphaltTexture(){
+      // u spans the 9.6 m road (53 px per metre), v repeats every ~9.6 m
+      var dt = new BABYLON.DynamicTexture('desertAsphalt', { width: 512, height: 512 }, scene, true);
+      dt.wrapU = BABYLON.Texture.CLAMP_ADDRESSMODE; dt.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+      var g = dt.getContext(), rnd = mulberry32(1977), i, v, x, y;
+      g.fillStyle = '#54473d'; g.fillRect(0, 0, 512, 512);
+      for(i = 0; i < 16000; i++){ v = 48 + rnd() * 44; g.fillStyle = 'rgb(' + (v + 16 | 0) + ',' + (v + 4 | 0) + ',' + (v - 8 | 0) + ')'; g.fillRect(rnd() * 512, rnd() * 512, 1.7, 1.7); }
+      for(i = 0; i < 2600; i++){ v = 130 + rnd() * 90; g.fillStyle = 'rgba(' + (v | 0) + ',' + (v - 4 | 0) + ',' + (v - 10 | 0) + ',.55)'; g.fillRect(rnd() * 512, rnd() * 512, 1.2, 1.2); }
+      for(i = 0; i < 2200; i++){ v = 20 + rnd() * 20; g.fillStyle = 'rgba(' + (v | 0) + ',' + (v | 0) + ',' + (v | 0) + ',.5)'; g.fillRect(rnd() * 512, rnd() * 512, 1.4, 1.4); }
+      // darker worn wheel tracks in each lane
+      g.fillStyle = 'rgba(25,22,20,.08)';
+      [85, 256, 427].forEach(function(cx){ g.fillRect(cx - 22, 0, 44, 512); }); // oil-darkened lane centres
+      // dusty sand drifting over both road edges (ragged)
+      for(var side = 0; side < 2; side++){
+        for(y = 0; y < 512; y += 2){
+          var w = 26 + Math.sin(y * 0.05 + side) * 10 + Math.sin(y * 0.013 + side * 2) * 14 + rnd() * 6;
+          var grd = side === 0 ? g.createLinearGradient(0, 0, w + 14, 0) : g.createLinearGradient(512, 0, 512 - w - 14, 0);
+          grd.addColorStop(0, 'rgba(214,160,108,.95)'); grd.addColorStop(0.55, 'rgba(196,148,104,.55)'); grd.addColorStop(1, 'rgba(180,140,100,0)');
+          g.fillStyle = grd;
+          if(side === 0) g.fillRect(0, y, w + 14, 2); else g.fillRect(512 - w - 14, y, w + 14, 2);
+        }
+      }
+      for(i = 0; i < 900; i++){ // sand grains scattered on the asphalt near the edges
+        x = rnd() < 0.5 ? rnd() * 90 : 512 - rnd() * 90; y = rnd() * 512;
+        g.fillStyle = 'rgba(222,170,118,' + (0.3 + rnd() * 0.5) + ')'; g.fillRect(x, y, 1.5, 1.5);
+      }
+      dt.update();
+      dt.uScale = 1; dt.vScale = 26;
+      return dt;
+    }
+    function desertStrataTexture(){
+      var W = 256, H = 512;
+      var dt = new BABYLON.DynamicTexture('desertStrata', { width: W, height: H }, scene, true);
+      dt.wrapU = dt.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+      var g = dt.getContext(), rnd = mulberry32(8484), y = 0, i;
+      var pal = ['#c25a2c', '#cc6633', '#b9522a', '#d4743e', '#ad4a28', '#c86234', '#d98048', '#bb5a30'];
+      while(y < H){
+        var h = 8 + rnd() * 34, col = pal[(rnd() * pal.length) | 0];
+        g.fillStyle = col; g.beginPath(); g.moveTo(0, y);
+        for(var x = 0; x <= W; x += 16) g.lineTo(x, y + Math.sin(x * 0.05 + y) * 2);
+        g.lineTo(W, y + h + 2); g.lineTo(0, y + h + 2); g.fill();
+        g.fillStyle = 'rgba(80,30,15,.16)'; g.fillRect(0, y + h - 1, W, 1.5); // ledge shadow line
+        y += h;
+      }
+      for(i = 0; i < 90; i++){ // desert varnish streaks running down the walls
+        var sx = rnd() * W, sy = rnd() * H, sh = 30 + rnd() * 160;
+        var sg = g.createLinearGradient(0, sy, 0, sy + sh);
+        sg.addColorStop(0, 'rgba(70,28,14,' + (0.12 + rnd() * 0.18) + ')'); sg.addColorStop(1, 'rgba(70,28,14,0)');
+        g.fillStyle = sg; g.fillRect(sx, sy, 1.5 + rnd() * 4, sh);
+      }
+      for(i = 0; i < 5000; i++){ g.fillStyle = rnd() < 0.5 ? 'rgba(255,200,150,.18)' : 'rgba(90,35,18,.18)'; g.fillRect(rnd() * W, rnd() * H, 1.5, 1.5); }
+      dt.update();
+      return dt;
+    }
+    function desertSignTexture(kind){
+      var S = 256;
+      var dt = new BABYLON.DynamicTexture('desertSign_' + kind, { width: S, height: S }, scene, true);
+      dt.hasAlpha = true;
+      var g = dt.getContext();
+      g.clearRect(0, 0, S, S);
+      g.lineJoin = 'round';
+      function tri(inset){ g.beginPath(); g.moveTo(128, 16 + inset * 1.9); g.lineTo(244 - inset * 1.7, 230 - inset); g.lineTo(12 + inset * 1.7, 230 - inset); g.closePath(); }
+      g.fillStyle = '#f5f2ea'; tri(0); g.fill();
+      g.strokeStyle = '#d0261f'; g.lineWidth = 26; tri(13); g.stroke();
+      g.strokeStyle = '#7d1712'; g.lineWidth = 3; tri(0); g.stroke();
+      g.fillStyle = '#16130f'; g.strokeStyle = '#16130f';
+      if(kind === 'lizard'){
+        g.save(); g.translate(128, 158); g.rotate(-0.35);
+        g.beginPath(); g.ellipse(0, 0, 34, 11, 0, 0, 6.2832); g.fill();            // body
+        g.beginPath(); g.ellipse(38, -4, 14, 8, -0.2, 0, 6.2832); g.fill();        // head
+        g.lineWidth = 7; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(-30, 2); g.quadraticCurveTo(-62, 10, -60, 34); g.stroke(); // tail
+        g.lineWidth = 6;
+        [[16, -1, 28, -22], [16, 1, 30, 22], [-16, -1, -26, -24], [-16, 1, -28, 22]].forEach(function(l){
+          g.beginPath(); g.moveTo(l[0], l[1] * 6); g.lineTo(l[2], l[3]); g.lineTo(l[2] + (l[2] > 0 ? 8 : -8), l[3] + (l[3] > 0 ? 2 : -2)); g.stroke();
+        });
+        g.restore();
+      } else {
+        g.lineCap = 'round';
+        g.lineWidth = 16; g.beginPath(); g.moveTo(128, 202); g.lineTo(128, 96); g.stroke();
+        g.lineWidth = 11;
+        g.beginPath(); g.moveTo(122, 160); g.lineTo(98, 160); g.lineTo(98, 124); g.stroke();
+        g.beginPath(); g.moveTo(134, 148); g.lineTo(158, 148); g.lineTo(158, 116); g.stroke();
+        g.fillRect(96, 200, 64, 6);
+      }
+      dt.update();
+      return dt;
+    }
+    /* Vertex-colour helpers: every prop family is built from simple
+       parts, each painted one colour, then merged into ONE mesh. */
+    function dTint(mesh, hex, jitter, rnd){
+      var c = BABYLON.Color3.FromHexString(hex);
+      var n = mesh.getTotalVertices(), cols = new Array(n * 4);
+      var j = jitter ? (rnd() - 0.5) * jitter : 0;
+      for(var i = 0; i < n; i++){ cols[i * 4] = Math.min(1, c.r * (1 + j)); cols[i * 4 + 1] = Math.min(1, c.g * (1 + j)); cols[i * 4 + 2] = Math.min(1, c.b * (1 + j)); cols[i * 4 + 3] = 1; }
+      mesh.setVerticesData(BABYLON.VertexBuffer.ColorKind, cols, false);
+      return mesh;
+    }
+    /* Knock the corners of a box around (same offset for every copy of a
+       corner, so faces stay closed): turns boxes into rough stones. */
+    function dLumpy(mesh, rnd, amp){
+      var pos = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind), idx = mesh.getIndices(), seen = {};
+      for(var k = 0; k < pos.length; k += 3){
+        var key = pos[k].toFixed(3) + ',' + pos[k + 1].toFixed(3) + ',' + pos[k + 2].toFixed(3);
+        if(!seen[key]) seen[key] = [(rnd() - 0.5) * amp * 2, (rnd() - 0.5) * amp, (rnd() - 0.5) * amp * 2];
+        pos[k] += seen[key][0]; pos[k + 1] += seen[key][1]; pos[k + 2] += seen[key][2];
+      }
+      var normals = [];
+      BABYLON.VertexData.ComputeNormals(pos, idx, normals);
+      mesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, pos, false);
+      mesh.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals, false);
+    }
+    function dMerge(name, parts){
+      var m = BABYLON.Mesh.MergeMeshes(parts, true, true);
+      m.name = name;
+      return m;
+    }
+    /* Squeeze / bulge the round wall of a cylinder-like mesh with sine
+       waves around its circumference (same seed for stacked layers so
+       ledges roughly line up) and wobble its top rim. */
+    function dJitter(mesh, seed, amp, rimAmp, ribs){
+      var pos = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind), idx = mesh.getIndices();
+      if(!pos || !idx) return;
+      var maxY = -Infinity, k;
+      for(k = 1; k < pos.length; k += 3) if(pos[k] > maxY) maxY = pos[k];
+      for(k = 0; k < pos.length; k += 3){
+        var vx = pos[k], vy = pos[k + 1], vz = pos[k + 2], vr = Math.sqrt(vx * vx + vz * vz);
+        if(vr > 0.0001){
+          var va = Math.atan2(vz, vx), vf;
+          if(ribs) vf = 1 + Math.cos(va * ribs) * amp;
+          else vf = 1 + (Math.sin(va * 3 + seed) * 0.55 + Math.sin(va * 5 + seed * 1.7) * 0.3 + Math.sin(va * 9 + seed * 2.9) * 0.15) * amp;
+          pos[k] = vx * vf; pos[k + 2] = vz * vf;
+          if(rimAmp && vy > maxY - 0.001) pos[k + 1] = vy + (Math.sin(va * 4 + seed * 1.3) * 0.6 + Math.sin(va * 7 + seed * 2.1) * 0.4) * rimAmp;
+        }
+      }
+      var normals = [];
+      BABYLON.VertexData.ComputeNormals(pos, idx, normals);
+      mesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, pos, false);
+      mesh.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals, false);
+    }
+    /* Rock layer for the mesas: UVs are rewritten so the strata texture
+       wraps around (u) and its bands follow WORLD height (v), so bands on
+       stacked layers continue across them like real sandstone. */
+    function dRockLayer(dTop, dBot, h, y0, seed, amp, rimAmp, band){
+      var m = BABYLON.MeshBuilder.CreateCylinder('dLayer', { diameterTop: dTop, diameterBottom: dBot, height: h, tessellation: 28, heightSegments: 3 }, scene);
+      dJitter(m, seed, amp, rimAmp);
+      m.position.y = y0 + h / 2;
+      var pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind), uv = m.getVerticesData(BABYLON.VertexBuffer.UVKind);
+      var reps = Math.max(1, Math.round(Math.PI * (dTop + dBot) / 2 / 18));
+      for(var k = 0, t = 0; k < pos.length; k += 3, t += 2){ uv[t] = uv[t] * reps; uv[t + 1] = (pos[k + 1] + y0 + h / 2) / band; }
+      m.updateVerticesData(BABYLON.VertexBuffer.UVKind, uv, false);
+      return m;
+    }
+    function dMatrix(buf, o, x, y, z, ry, sx, sy, sz){
+      var c = Math.cos(ry), s = Math.sin(ry);
+      buf[o] = c * sx; buf[o + 1] = 0; buf[o + 2] = -s * sx; buf[o + 3] = 0;
+      buf[o + 4] = 0; buf[o + 5] = sy; buf[o + 6] = 0; buf[o + 7] = 0;
+      buf[o + 8] = s * sz; buf[o + 9] = 0; buf[o + 10] = c * sz; buf[o + 11] = 0;
+      buf[o + 12] = x; buf[o + 13] = y; buf[o + 14] = z; buf[o + 15] = 1;
+    }
+    /* A scrolling prop row: items laid out over one period [0, period)
+       are repeated from zMin out to zMax; the mesh slides back with the
+       road and wraps every period (period 0 = static backdrop).
+       item = [x, y, z, rotY, sx, sy, sz, lod]; lod > propLevel => skipped. */
+    function desertRow(mesh, items, period, zMin, zMax){
+      var list = [], reps = period > 0 ? Math.ceil((zMax - zMin) / period) + 1 : 1;
+      for(var k = 0; k < reps; k++){
+        for(var i = 0; i < items.length; i++){
+          var it = items[i], z = (period > 0 ? zMin + k * period : 0) + it[2];
+          if(period > 0 && z > zMax + period) continue;
+          list.push([it[0], it[1], z, it[3], it[4], it[5], it[6], it[7] || 0]);
+        }
+      }
+      var row = { mesh: mesh, period: period, s: 0, list: list };
+      mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true;
+      desertRows.push(row);
+      desertFillRow(row);
+      return row;
+    }
+    function desertFillRow(row){
+      var lvl = desertPropLevel(), keep = [], i;
+      for(i = 0; i < row.list.length; i++) if(row.list[i][7] <= lvl) keep.push(row.list[i]);
+      var buf = new Float32Array(Math.max(1, keep.length) * 16);
+      for(i = 0; i < keep.length; i++){ var e = keep[i]; dMatrix(buf, i * 16, e[0], e[1], e[2], e[3], e[4], e[5], e[6]); }
+      if(!keep.length) dMatrix(buf, 0, 0, -500, 0, 0, 0.001, 0.001, 0.001);
+      row.mesh.thinInstanceSetBuffer('matrix', buf, 16, true);
+      row.count = keep.length;
+    }
+    function ensureDesert(){
+      if(desertBuilt) return;
+      desertBuilt = true;
+      var rnd = mulberry32(31337);
+      function add(mesh, heroLightOff){ desertNodes.push(mesh); mesh.isPickable = false; mesh.setEnabled(false); if(heroLightOff !== false) coastKeepHeroLightsOff(mesh); return mesh; }
+      function R(a, b){ return a + rnd() * (b - a); }
+      var vcMat = new BABYLON.StandardMaterial('desertProps', scene); // vertex-coloured props
+      vcMat.diffuseColor = new BABYLON.Color3(1, 1, 1); vcMat.specularColor = new BABYLON.Color3(0.08, 0.07, 0.06); vcMat.specularPower = 16;
+      // Sun shadows (Media/Alta): posts, poles, cacti, rocks and signs cast;
+      // the 380 m rails and the low wall don't (cheaper, and not needed).
+      var caster = function(m){ try{ shadows.addShadowCaster(m); }catch(e){} return m; };
+
+      // --- Sky plane (glued to the camera in the frame hook below)
+      var skyTex = desertSkyTexture();
+      var skyM = new BABYLON.StandardMaterial('desertSkyMat', scene);
+      skyM.diffuseTexture = skyTex; skyM.emissiveColor = new BABYLON.Color3(1, 1, 1);
+      skyM.specularColor = new BABYLON.Color3(0, 0, 0); skyM.disableLighting = true; skyM.backFaceCulling = false; skyM.fogEnabled = false;
+      desertSkyPlane = BABYLON.MeshBuilder.CreatePlane('desertSky', { width: DESERT_SKY_W, height: DESERT_SKY_H }, scene);
+      desertSkyPlane.material = skyM; add(desertSkyPlane, false);
+
+      // --- Sand ground (scrolls with the road like the Costa Azul ocean)
+      desertSandTex = desertSandTexture();
+      desertSandTex.uScale = desertSandTex.vScale = 1800 / DESERT_SAND_TILE;
+      var sandMat = new BABYLON.StandardMaterial('desertSandMat', scene);
+      sandMat.diffuseTexture = desertSandTex; sandMat.specularColor = new BABYLON.Color3(0.05, 0.04, 0.03);
+      var sand = BABYLON.MeshBuilder.CreateGround('desertSand', { width: 1800, height: 1800, subdivisions: 1 }, scene);
+      sand.position.set(0, -0.04, 500); sand.material = sandMat; sand.receiveShadows = true; add(sand);
+
+      // --- Road out to the haze: extra asphalt, edge lines and dashes
+      for(var re = 0; re < 2; re++){
+        var rx = BABYLON.MeshBuilder.CreateGround('desertRoadExt', { width: 9.6, height: 250 }, scene);
+        rx.position.set(0, 0, 345 + re * 250); rx.material = roadMatRef; rx.receiveShadows = true; add(rx);
+      }
+      [-1, 1].forEach(function(s){
+        for(var e = 0; e < 2; e++){
+          var es = BABYLON.MeshBuilder.CreateBox('desertEdgeExt', { width: 0.14, height: 0.03, depth: 250 }, scene);
+          es.position.set(s * 4.85, 0.015, 345 + e * 250); es.material = s < 0 ? edgeMatLRef : edgeMatRRef; add(es);
+        }
+      });
+      var dashExt = BABYLON.MeshBuilder.CreateBox('desertDash', { width: 0.15, height: 0.025, depth: 2.3 }, scene);
+      dashExt.material = dashMat; dashExt.position.y = 0.013;
+      var darr = [];
+      for(var di = 24; di < 125; di++) darr.push(-1.2, 0, di * 5, 1.2, 0, di * 5);
+      coastThin(dashExt, darr); desertDashRow = add(dashExt);
+
+      // --- Sandstone: one strata material for every mesa, butte, spire and cliff
+      var strataMat = new BABYLON.StandardMaterial('desertStrataMat', scene);
+      strataMat.diffuseTexture = desertStrataTexture();
+      strataMat.specularColor = new BABYLON.Color3(0.04, 0.03, 0.02);
+      function butte(seed, flat){ // normalised: radius ~10, height ~22
+        var parts = [];
+        parts.push(dRockLayer(24, 34, 6, 0, seed, 0.14, 0, 14));                       // talus skirt
+        if(flat){
+          parts.push(dRockLayer(19, 22, 15, 5, seed + 0.7, 0.13, 0.5, 14));           // cliff
+          parts.push(dRockLayer(19.6, 19.2, 2.2, 19.6, seed + 0.7, 0.13, 0.35, 14));  // caprock
+        } else {
+          parts.push(dRockLayer(12, 19, 11, 5, seed + 0.7, 0.18, 0.6, 14));
+          parts.push(dRockLayer(6, 9, 4.5, 15.5, seed + 1.9, 0.22, 0.5, 14));          // small stepped top
+        }
+        var m = dMerge('desertButte', parts); m.material = strataMat; return m;
+      }
+      function spire(seed){
+        var m = dMerge('desertSpire', [dRockLayer(10, 16, 4, 0, seed, 0.15, 0, 14), dRockLayer(4.2, 6.5, 20, 3.5, seed + 0.4, 0.2, 0.8, 14), dRockLayer(3.4, 4.4, 4, 23.2, seed + 1.1, 0.2, 0.5, 14)]);
+        m.material = strataMat; return m;
+      }
+      var mesaFlat = add(butte(3.1, true)), mesaPeak = add(butte(7.7, false)), mesaSpire = add(spire(5.3));
+      // Static backdrop on the horizon (never scrolls: far mountains barely move)
+      // (footprint radius: talus 17 m, spire base 8 m, times the instance's
+      // largest horizontal scale; |x| is pushed out so nothing ever
+      // stands on the road, however it is rotated)
+      function clearX(side, x, foot, sx, sz, margin){ var need = foot * Math.max(sx, sz) + margin; return side * Math.max(Math.abs(x), need); }
+      var farFlat = [], farPeak = [], farSpire = [];
+      for(var fi = 0; fi < 28; fi++){
+        var side = fi % 2 ? 1 : -1, fz = R(300, 520);
+        var t = rnd(), sc = R(1.2, 2.6), hy = R(0.5, 1.15), fsx = sc * R(1.0, 2.2), fsz = sc * R(0.8, 1.5);
+        var kindArr = t < 0.66 ? farFlat : t < 0.93 ? farPeak : farSpire, foot = kindArr === farSpire ? 8 : 17;
+        kindArr.push([clearX(side, R(40, 380), foot, fsx, fsz, 12), -1, fz, R(0, 6.28), fsx, sc * hy, fsz, fi % 3 === 2 ? 1 : 0]);
+      }
+      // a few buttes and spires right beside the vanishing point (as in the photo)
+      farSpire.push([clearX(1, 0, 8, 1.4, 1.4, 6), -1, 430, 0.4, 1.4, 1.5, 1.4, 0], [clearX(-1, 0, 8, 1.2, 1.2, 6), -1, 470, 1.2, 1.2, 1.2, 1.2, 0], [clearX(1, 30, 8, 1, 1, 6), -1, 380, 2.0, 1.0, 1.25, 1.0, 1]);
+      farFlat.push([clearX(-1, 0, 17, 2.0, 1.6, 8), -1, 360, 0.3, 2.0, 0.8, 1.6, 0], [clearX(1, 0, 17, 2.4, 1.4, 10), -1, 330, 1.1, 2.4, 1.0, 1.4, 0]);
+      // Mid-distance canyon walls and buttes that do pass by (big period, so
+      // they appear deep in the haze and never pop in close)
+      var midFlat = [], midSpire = [];
+      for(var mi = 0; mi < 7; mi++){
+        var ms = mi % 2 ? 1 : -1, msx = R(0.8, 1.5), msz = R(1.0, 2.2);
+        midFlat.push([clearX(ms, R(30, 60), 17, msx, msz, 14), -1, mi * 95 + R(0, 40), R(-0.25, 0.25), msx, R(0.6, 1.1), msz, 0]);
+      }
+      midFlat.push([clearX(1, 0, 17, 0.9, 2.6, 13), -1, 160, 0.05, 0.9, 1.05, 2.6, 0]); // the close canyon wall on the right
+      midSpire.push([clearX(-1, 30, 8, 0.8, 0.8, 12), -1, 250, 0, 0.8, 0.9, 0.8, 0], [clearX(1, 40, 8, 0.9, 0.9, 12), -1, 520, 1, 0.9, 1.1, 0.9, 1]);
+      // the scrolling set gets its OWN copies of the shapes (not clones: a
+      // clone shares the geometry, and thin-instance buffers live on the
+      // geometry, so the two sets would draw each other's matrices)
+      var mesaFlatMid = add(butte(3.1, true)), mesaSpireMid = add(spire(5.3));
+      desertRow(mesaFlat, farFlat, 0); desertRow(mesaPeak, farPeak, 0); desertRow(mesaSpire, farSpire, 0);
+      desertRow(mesaFlatMid, midFlat, 680, -90, 620); desertRow(mesaSpireMid, midSpire, 680, -90, 620);
+
+      // --- Dunes: half-buried squashed spheres in two sand tones
+      var duneSrc = BABYLON.MeshBuilder.CreateSphere('desertDune', { diameter: 2, segments: 14, slice: 0.5 }, scene);
+      var dunePos = duneSrc.getVerticesData(BABYLON.VertexBuffer.PositionKind), duneCol = [];
+      for(var dk = 0; dk < dunePos.length; dk += 3){ var dy = dunePos[dk + 1]; duneCol.push(0.86 - dy * 0.08, 0.5 - dy * 0.02, 0.27, 1); }
+      duneSrc.setVerticesData(BABYLON.VertexBuffer.ColorKind, duneCol, false);
+      duneSrc.material = vcMat; duneSrc.receiveShadows = true; add(duneSrc);
+      var dunes = [];
+      for(var dni = 0; dni < 22; dni++){
+        var dsd = dni % 2 ? 1 : -1, rad = R(12, 30);
+        var dsz = rad * R(0.6, 1.2); dunes.push([dsd * (R(10, 40) + Math.max(rad, dsz)), -0.3, dni * 16 + R(0, 10), R(0, 6.28), rad, R(2.2, 6.5), dsz, dni % 4 === 3 ? 1 : 0]);
+      }
+      desertRow(duneSrc, dunes, 360, -60, 420);
+
+      // --- Left: wooden post-and-rail fence
+      var postSrc = dMerge('desertFencePost', [
+        dTint(BABYLON.MeshBuilder.CreateBox('fp', { width: 0.17, height: 1.25, depth: 0.17 }, scene), '#5b3a22'),
+        dTint((function(){ var c = BABYLON.MeshBuilder.CreateBox('fc', { width: 0.2, height: 0.06, depth: 0.2 }, scene); c.position.y = 0.64; return c; })(), '#4a2e1a')
+      ]);
+      postSrc.position.y = 0; postSrc.material = vcMat; add(postSrc); caster(postSrc);
+      var posts = [];
+      for(var pk = 0; pk < 1; pk++) posts.push([-6.7, 0.6, 0, 0, 1, 1, 1, 0]);
+      desertRow(postSrc, posts, 3.0, -20, 360);
+      var railMat = stdMat('desertRail', { color: '#6b4528', specular: '#1a120a' });
+      [0.42, 0.92].forEach(function(yy){
+        var rail = BABYLON.MeshBuilder.CreateBox('desertRail', { width: 0.09, height: 0.15, depth: 380 }, scene);
+        rail.position.set(-6.62, yy, 170); rail.material = railMat; add(rail);
+      });
+
+      // --- Left: wooden power poles with crossbars and sagging wires to the next pole
+      var POLE_SP = 34;
+      var poleParts = [];
+      var pole = BABYLON.MeshBuilder.CreateCylinder('pp', { diameterTop: 0.22, diameterBottom: 0.3, height: 10, tessellation: 8 }, scene);
+      pole.position.y = 5; poleParts.push(dTint(pole, '#4e3524'));
+      [[9.2, 2.6], [8.4, 2.0]].forEach(function(cb){
+        var bar = BABYLON.MeshBuilder.CreateBox('pb', { width: cb[1], height: 0.16, depth: 0.16 }, scene);
+        bar.position.y = cb[0]; poleParts.push(dTint(bar, '#4a3020'));
+      });
+      var wireX = [[-1.15, 9.3], [-0.4, 9.3], [0.4, 9.3], [1.15, 9.3], [-0.9, 8.5], [0.9, 8.5]];
+      wireX.forEach(function(w){
+        var ins = BABYLON.MeshBuilder.CreateCylinder('pi', { diameter: 0.09, height: 0.2, tessellation: 6 }, scene);
+        ins.position.set(w[0], w[1] + 0.16, 0); poleParts.push(dTint(ins, '#3a3a3a'));
+        var path = [];
+        for(var q = 0; q <= 12; q++){ var u = q / 12; path.push(new BABYLON.Vector3(w[0], w[1] + 0.25 - Math.sin(u * Math.PI) * 1.5, u * POLE_SP)); }
+        poleParts.push(dTint(BABYLON.MeshBuilder.CreateTube('pw', { path: path, radius: 0.028, tessellation: 4 }, scene), '#151515'));
+      });
+      var poleSrc = dMerge('desertPole', poleParts); poleSrc.material = vcMat; add(poleSrc); caster(poleSrc);
+      desertRow(poleSrc, [[-10.2, 0, 0, 0, 1, 1, 1, 0]], POLE_SP, -40, 420);
+
+      // --- Right: dry-stacked stone wall, 4 m segments
+      var stones = [], wx, course, stoneCols = ['#b39a80', '#9c8068', '#c4aa8c', '#8a7058', '#a88e74', '#7e6a58'];
+      var hs = [0.3, 0.27, 0.24];
+      var yAcc = 0;
+      for(course = 0; course < 3; course++){
+        wx = -2 + (course % 2) * 0.25;
+        while(wx < 2){
+          var sl = Math.min(R(0.4, 0.8), 2 - wx); if(sl < 0.15) break;
+          var st = BABYLON.MeshBuilder.CreateBox('ws', { width: 0.62 - course * 0.06, height: hs[course] * R(0.85, 1.0), depth: sl - 0.04 }, scene);
+          st.position.set(R(-0.03, 0.03), yAcc + hs[course] / 2, wx + sl / 2);
+          st.rotation.set(R(-0.05, 0.05), R(-0.06, 0.06), R(-0.05, 0.05));
+          dLumpy(st, rnd, 0.05);
+          stones.push(dTint(st, stoneCols[(rnd() * stoneCols.length) | 0], 0.18, rnd));
+          wx += sl;
+        }
+        yAcc += hs[course];
+      }
+      var wallSrc = dMerge('desertWall', stones); wallSrc.material = vcMat; add(wallSrc);
+      desertRow(wallSrc, [[6.55, 0, 0, 0, 1, 1, 1, 0]], 4, -20, 300);
+
+      // --- Saguaro cacti (three shapes), ribbed trunks
+      function ribbed(dTop, dBot, h){
+        var c = BABYLON.MeshBuilder.CreateCylinder('sc', { diameterTop: dTop, diameterBottom: dBot, height: h, tessellation: 20, heightSegments: 2 }, scene);
+        dJitter(c, 0, 0.09, 0, 10); return c;
+      }
+      function cap(d, x, y, z){ var s = BABYLON.MeshBuilder.CreateSphere('sk', { diameter: d, segments: 8 }, scene); s.position.set(x, y, z); return s; }
+      function saguaro(arms){
+        var p = [], h = 5.2;
+        var tr = ribbed(0.5, 0.56, h); tr.position.y = h / 2; p.push(tr); p.push(cap(0.5, 0, h, 0));
+        arms.forEach(function(a){ // [side, height, up]
+          var hz = ribbed(0.34, 0.34, 0.7); hz.rotation.z = Math.PI / 2; hz.position.set(a[0] * 0.5, a[1], 0); p.push(hz);
+          p.push(cap(0.34, a[0] * 0.85, a[1], 0));
+          var up = ribbed(0.32, 0.36, a[2]); up.position.set(a[0] * 0.85, a[1] + a[2] / 2, 0); p.push(up);
+          p.push(cap(0.32, a[0] * 0.85, a[1] + a[2], 0));
+        });
+        p.forEach(function(m){ dTint(m, '#55963c'); });
+        var m = dMerge('desertSaguaro', p); m.material = vcMat; add(m); caster(m);
+        return m;
+      }
+      var sagA = saguaro([[-1, 2.1, 1.7], [1, 2.8, 1.5]]), sagB = saguaro([[1, 2.4, 1.9]]), sagC = saguaro([[-1, 2.9, 1.2], [1, 2.0, 2.0]]);
+      var sagItems = [[], [], []];
+      for(var si = 0; si < 40; si++){
+        var ssd = si % 2 ? 1 : -1, near = rnd() < 0.55;
+        var sxp = ssd * (near ? R(8, 14) : R(14, 45));
+        var ssc = R(0.65, 1.15);
+        sagItems[si % 3].push([sxp, 0, si * 6 + R(0, 4), R(0, 6.28), ssc, ssc * R(0.85, 1.15), ssc, si % 3 === 1 ? 1 : 0]);
+      }
+      desertRow(sagA, sagItems[0], 240, -20, 380); desertRow(sagB, sagItems[1], 240, -20, 380); desertRow(sagC, sagItems[2], 240, -20, 380);
+
+      // --- Agave / yucca rosettes
+      var leaves = [];
+      for(var li = 0; li < 16; li++){
+        var lf = BABYLON.MeshBuilder.CreateCylinder('al', { diameterTop: 0, diameterBottom: 0.16, height: R(0.7, 1.1), tessellation: 4 }, scene);
+        lf.scaling.z = 0.35;
+        var la = li / 16 * 6.283 + R(-0.15, 0.15), tilt = li < 5 ? R(0.15, 0.45) : R(0.55, 1.1);
+        lf.rotation.set(Math.sin(la) * tilt, 0, -Math.cos(la) * tilt);
+        lf.position.set(Math.cos(la) * 0.22 * tilt, 0.35, Math.sin(la) * 0.22 * tilt);
+        leaves.push(dTint(lf, li < 5 ? '#8da43e' : '#a8b04a', 0.15, rnd));
+      }
+      var agave = dMerge('desertAgave', leaves); agave.material = vcMat; add(agave);
+      var agItems = [];
+      for(var ai = 0; ai < 30; ai++){ var asd = ai % 3 ? 1 : -1; var asc = R(0.8, 1.5); agItems.push([asd * R(7.4, 20), 0, ai * 7 + R(0, 5), R(0, 6.28), asc, asc, asc, ai % 2]); }
+      desertRow(agave, agItems, 210, -20, 300);
+
+      // --- Dry dead bushes (bare branches) + small green desert shrubs
+      var br = [];
+      for(var bi = 0; bi < 11; bi++){
+        var b = BABYLON.MeshBuilder.CreateCylinder('db', { diameterTop: 0.025, diameterBottom: 0.06, height: R(0.6, 1.3), tessellation: 4 }, scene);
+        var ba = R(0, 6.28), bt = R(0.3, 0.9);
+        b.rotation.set(Math.sin(ba) * bt, 0, Math.cos(ba) * bt);
+        b.position.set(Math.cos(ba) * 0.2, 0.45, Math.sin(ba) * 0.2);
+        br.push(dTint(b, '#6e5140', 0.2, rnd));
+      }
+      var deadBush = dMerge('desertDeadBush', br); deadBush.material = vcMat; add(deadBush);
+      var shrubParts = [];
+      for(var shi = 0; shi < 5; shi++){
+        var sb = BABYLON.MeshBuilder.CreateIcoSphere('sb', { radius: R(0.25, 0.4), subdivisions: 1 }, scene);
+        sb.scaling.y = 0.7; sb.position.set(R(-0.3, 0.3), 0.18, R(-0.3, 0.3));
+        shrubParts.push(dTint(sb, shi % 2 ? '#7b8a3f' : '#94984c', 0.2, rnd));
+      }
+      var shrub = dMerge('desertShrub', shrubParts); shrub.material = vcMat; add(shrub);
+      var dbItems = [], shItems = [];
+      for(var dbi = 0; dbi < 22; dbi++){ var dbs = dbi % 2 ? -1 : 1, dsc = R(0.8, 1.6); dbItems.push([dbs * R(7.3, 22), 0, dbi * 9 + R(0, 6), R(0, 6.28), dsc, dsc, dsc, dbi % 2]); }
+      for(var shj = 0; shj < 40; shj++){ var shs = shj % 2 ? -1 : 1, ssc2 = R(0.7, 1.6); shItems.push([shs * R(7.2, 30), 0, shj * 5 + R(0, 4), R(0, 6.28), ssc2, ssc2, ssc2, shj % 3 === 0 ? 0 : 1]); }
+      desertRow(deadBush, dbItems, 200, -20, 300); desertRow(shrub, shItems, 200, -20, 300);
+
+      // --- Rocks: red boulders and stacks of flat slabs
+      var rockParts = [];
+      var boulder = BABYLON.MeshBuilder.CreateIcoSphere('rb', { radius: 0.7, subdivisions: 1 }, scene);
+      boulder.scaling.set(1.2, 0.55, 0.9); boulder.position.y = 0.2; rockParts.push(dTint(boulder, '#a5563a'));
+      var boulder2 = BABYLON.MeshBuilder.CreateIcoSphere('rb2', { radius: 0.45, subdivisions: 1 }, scene);
+      boulder2.scaling.set(1, 0.6, 1); boulder2.position.set(0.9, 0.12, 0.3); rockParts.push(dTint(boulder2, '#8f4a31'));
+      var rocks1 = dMerge('desertRocks', rockParts); rocks1.material = vcMat; add(rocks1); caster(rocks1);
+      var slabParts = [], sy2 = 0;
+      for(var sk = 0; sk < 4; sk++){
+        var sw = 1.8 - sk * 0.32, sh2 = R(0.18, 0.3);
+        var slab = BABYLON.MeshBuilder.CreateBox('rs', { width: sw, height: sh2, depth: sw * R(0.6, 0.85) }, scene);
+        slab.position.set(R(-0.12, 0.12), sy2 + sh2 / 2, R(-0.1, 0.1)); slab.rotation.y = R(-0.4, 0.4);
+        slabParts.push(dTint(slab, ['#b0603c', '#9a5233', '#c0714a', '#a85a38'][sk], 0.1, rnd)); sy2 += sh2;
+      }
+      var slabs = dMerge('desertSlabs', slabParts); slabs.material = vcMat; add(slabs); caster(slabs);
+      var r1 = [], r2 = [];
+      for(var rk = 0; rk < 26; rk++){ var rs = rk % 2 ? 1 : -1, rsc = R(0.6, 2.2); r1.push([rs * R(7.2, 35), 0, rk * 8 + R(0, 6), R(0, 6.28), rsc, rsc * R(0.7, 1.3), rsc, rk % 3 === 0 ? 1 : 0]); }
+      for(var rk2 = 0; rk2 < 8; rk2++){ var rs2 = rk2 % 2 ? 1 : -1, rsc2 = R(0.8, 1.6); r2.push([rs2 * R(9, 24), 0, rk2 * 27 + R(0, 10), R(0, 6.28), rsc2, rsc2, rsc2, 0]); }
+      desertRow(rocks1, r1, 210, -20, 300); desertRow(slabs, r2, 216, -20, 300);
+
+      // --- Triangular warning signs: lizard and cactus pictograms on grey posts
+      var signPost = BABYLON.MeshBuilder.CreateCylinder('desertSignPost', { diameter: 0.1, height: 2.8, tessellation: 6 }, scene);
+      dTint(signPost, '#9aa0a5'); signPost.position.y = 0; signPost.material = vcMat; add(signPost); caster(signPost);
+      var signItems = { lizard: [], cactus: [] }, postItems = [];
+      var signLayout = [[7.6, 20, 'lizard', -0.25], [7.7, 52, 'cactus', -0.2], [-7.9, 88, 'cactus', 0.25], [7.6, 118, 'lizard', -0.25], [7.8, 160, 'cactus', -0.2], [-7.9, 196, 'lizard', 0.25], [7.6, 222, 'lizard', -0.25]];
+      signLayout.forEach(function(sl2){
+        postItems.push([sl2[0], 1.4, sl2[1], 0, 1, 1, 1, 0]);
+        signItems[sl2[2]].push([sl2[0], 2.85, sl2[1] - 0.07, sl2[3], 1, 1, 1, 0]);
+      });
+      desertRow(signPost, postItems, 240, -20, 420);
+      ['lizard', 'cactus'].forEach(function(kind){
+        var sm = new BABYLON.StandardMaterial('desertSignMat_' + kind, scene);
+        sm.diffuseTexture = desertSignTexture(kind); sm.diffuseTexture.hasAlpha = true; sm.useAlphaFromDiffuseTexture = false;
+        sm.emissiveColor = new BABYLON.Color3(0.25, 0.25, 0.25); sm.specularColor = new BABYLON.Color3(0.15, 0.15, 0.15); sm.backFaceCulling = false;
+        var sp = BABYLON.MeshBuilder.CreatePlane('desertSign_' + kind, { width: 1.6, height: 1.6 }, scene);
+        sp.material = sm; add(sp); caster(sp);
+        desertRow(sp, signItems[kind], 240, -20, 420);
+      });
+
+      // frame hook: keep the sky glued to the camera (before every render)
+      scene.onBeforeRenderObservable.add(function(){
+        if(!desertOn) return;
+        desertSkyPlane.position.set(camera.position.x, camera.position.y + DESERT_SKY_H / 2 - DESERT_SKY_DOWN, camera.position.z + DESERT_SKY_DIST);
+      });
+    }
+    function applyDesertQuality(){
+      if(!desertBuilt) return;
+      for(var i = 0; i < desertRows.length; i++) desertFillRow(desertRows[i]);
+    }
+    /* At midday the headlight beams would only paint a bright pool down
+       the middle of the asphalt (and leave the edges looking dark), so
+       the desert road is excluded from them; other tracks get it back. */
+    function desertHeadlightsOffRoad(on){
+      var road = scene.getMeshByName('road');
+      if(!road) return;
+      for(var q = 0; q < headlightSpots.length; q++){
+        var ex = headlightSpots[q].excludedMeshes, at = ex.indexOf(road);
+        if(on && at < 0) ex.push(road);
+        else if(!on && at >= 0) ex.splice(at, 1);
+      }
+      // the scene runs with frozen material state (performancePriority),
+      // so the road's shader must be told its light list changed
+      try{ if(road._markSubMeshesAsLightDirty) road._markSubMeshesAsLightDirty(); }catch(e){}
+      try{ if(roadMatRef.markDirty) roadMatRef.markDirty(true); }catch(e){}
+    }
+    function applyDesert(on){
+      if(on) ensureDesert();
+      desertOn = on;
+      if(!desertBuilt) return;
+      for(var i = 0; i < desertNodes.length; i++) desertNodes[i].setEnabled(on);
+      desertHeadlightsOffRoad(on);
+      if(on){
+        if(!desertAsphalt) desertAsphalt = desertAsphaltTexture();
+        if(!originalAsphalt) originalAsphalt = roadMatRef.diffuseTexture;
+        roadMatRef.diffuseTexture = desertAsphalt;
+        roadMatRef.specularColor.set(0.03, 0.03, 0.03); roadMatRef.specularPower = 12;
+        applyDesertQuality();
+      } else if(originalAsphalt && roadMatRef.diffuseTexture === desertAsphalt){
+        roadMatRef.diffuseTexture = originalAsphalt;
+        roadMatRef.specularColor.set(0.16, 0.22, 0.32); roadMatRef.specularPower = 55;
+      }
+    }
+    /* Per-frame scroll for the desert set (called from step with the road's moveZ) */
+    function desertScroll(moveZ){
+      desertSandTex.vOffset = (desertSandTex.vOffset + moveZ / DESERT_SAND_TILE) % 1;
+      for(var i = 0; i < desertRows.length; i++){
+        var r = desertRows[i];
+        if(r.period <= 0) continue;
+        r.s = (r.s + moveZ) % r.period;
+        r.mesh.position.z = -r.s;
+      }
+      var ph = ((dashes[0].position.z % 5) + 5) % 5;
+      desertDashRow.position.z = ph;
     }
 
     /* Overhead gantry arches — burn cyan → red as turbo spools (signature
@@ -1833,7 +2352,7 @@
        'Ciudad Neón' reproduces the original night look exactly. The
        Desierto additionally swaps the scenery itself (see applyTrack):
        dunes, mesas, cacti and rocks instead of the city. */
-    var TRACK_LABELS = { neon: 'Ciudad Neón · Noche', desert: 'Desierto · Atardecer', coast: 'Costa Azul · Día' };
+    var TRACK_LABELS = { neon: 'Ciudad Neón · Noche', desert: 'Desierto · Mediodía', coast: 'Costa Azul · Día' };
     var TRACKS = {
       neon: {
         clear: '#040613', fog: '#07122e', fogDensity: 0.0027, exposure: 1.12, env: 0.68,
@@ -1847,17 +2366,21 @@
         signScale: 1.6, lamp: [1.15, 0.88, 0.48], streak: [0.35, 0.6, 0.72],
         vig: [0.55, 0.01, 0.02, 0.06], glow: 0.42
       },
+      /* Desierto · Mediodía: strong high sun, saturated blue sky, warm
+         orange sand and red sandstone fading into a warm haze (linear
+         fog matches the sky plane's lower edge). Sun comes from ahead
+         and to the right, like in the reference photo. */
       desert: {
-        clear: '#1c0d12', fog: '#4a2118', fogDensity: 0.0031, exposure: 1.08, env: 0.72,
-        hemiDiff: '#f2b28c', hemiGround: '#4a2a12', hemiInt: 1.08,
-        moonDiff: '#ffb27a', moonInt: 1.5,
-        fillL: '#ff9a3c', fillLInt: 4.0, fillR: '#ff5a3c', fillRInt: 3.8,
-        far: '#6e3f1a', roadTint: '#d8c2ae', shoulder: '#8a5a26',
-        edgeL: '#e8c96a', edgeLScale: 0.22, edgeLDiff: '#7d5f36', edgeR: '#f2ead8', edgeRScale: 0.22, edgeRDiff: '#7d5f36',
-        dash: '#f5eedd', dashScale: 0.34, ring: [0.55, 0.34, 0.15],
+        clear: '#e6c39c', fog: '#e7dccd', fogDensity: 0.002, fogLin: [60, 1050], exposure: 1.0, env: 0.85,
+        hemiDiff: '#fff0de', hemiGround: '#cf8552', hemiInt: 0.8,
+        moonDiff: '#fff2dc', moonInt: 1.1, sunDir: [-0.55, -1, -0.18], sunPos: [33, 60, 46],
+        fillL: '#ffb070', fillLInt: 3.0, fillR: '#ffd9a0', fillRInt: 2.8,
+        far: '#d99a62', roadTint: '#ffffff', shoulder: '#c98a54',
+        edgeL: '#ffffff', edgeLScale: 0.55, edgeLDiff: '#eeece8', edgeR: '#ffffff', edgeRScale: 0.55, edgeRDiff: '#eeece8',
+        dash: '#ffffff', dashScale: 0.75, ring: [0.55, 0.34, 0.15],
         bldgDiff: [0.5, 0.36, 0.26], bldgEm: [0.34, 0.26, 0.2],
-        signScale: 1.2, lamp: [1.2, 0.75, 0.35], streak: [0.8, 0.5, 0.25],
-        vig: [0.55, 0.01, 0.02, 0.06], glow: 0.42
+        signScale: 1.2, lamp: [1.2, 0.75, 0.35], streak: [0.55, 0.5, 0.45],
+        vig: [0.22, 0.45, 0.26, 0.12], glow: 0.1, tone: false, contrast: 1.0
       },
       /* Costa Azul · Día: bright, natural daylight over the open sea.
          Clear/fog are the same pale horizon haze as the sky's lower edge;
@@ -1938,12 +2461,23 @@
       // Costa Azul swaps the whole ground: sea + bridge instead of the
       // dark far plane / shoulders, its own sky plane instead of the dome,
       // and no neon gantry arches.
-      farGround.setEnabled(!isCoast);
-      for(var shq=0;shq<shoulderMeshes.length;shq++) shoulderMeshes[shq].setEnabled(!isCoast);
-      if(skyMeshRef) skyMeshRef.setEnabled(!isCoast);
-      for(var rgq=0;rgq<rings.length;rgq++) rings[rgq].setEnabled(!isCoast);
+      // The Desierto does the same with its own midday set: sand ground,
+      // sky plane, mesas, fence, poles, wall and plants (see ensureDesert).
+      var ownWorld = isCoast || isDesert;
+      farGround.setEnabled(!ownWorld);
+      for(var shq=0;shq<shoulderMeshes.length;shq++) shoulderMeshes[shq].setEnabled(!ownWorld);
+      if(skyMeshRef) skyMeshRef.setEnabled(!ownWorld);
+      for(var rgq=0;rgq<rings.length;rgq++) rings[rgq].setEnabled(!ownWorld);
+      // leave the desert first so the coast/neon asphalt swap starts clean
+      if(!isDesert) applyDesert(false);
       applyCoast(isCoast);
+      if(isDesert) applyDesert(true);
+      // sun direction: the desert's sun is ahead-right; the others keep the original key light
+      var sd = th.sunDir || [-0.35, -1, 0.45], sp = th.sunPos || [22, 40, 26];
+      moon.direction = new BABYLON.Vector3(sd[0], sd[1], sd[2]);
+      moon.position = new BABYLON.Vector3(sp[0], sp[1], sp[2]);
       document.body.classList.toggle('track-coast', isCoast); // daylight HUD tweaks (see css)
+      document.body.classList.toggle('track-desert', isDesert);
       if(pipeline && th.vig){
         try{
           pipeline.imageProcessing.vignetteWeight = th.vig[0];
@@ -1951,9 +2485,6 @@
         }catch(e){}
       }
       if(glow && th.glow !== undefined){ try{ glow.intensity = th.glow; }catch(e){} }
-      for(var dq=0;dq<dunes.length;dq++) dunes[dq].setEnabled(isDesert);
-      for(var mq=0;mq<mesas.length;mq++) mesas[mq].setEnabled(isDesert);
-      for(var nq=0;nq<desertNear.length;nq++) desertNear[nq].setEnabled(isDesert);
       syncPickerUI();
     }
     /* Repaint ONLY the hero: the GLB's 'pintura' PBR materials (converted
@@ -3438,20 +3969,7 @@
         lamps[i].position.z -= moveZ;
         if(lamps[i].position.z < -16) lamps[i].position.z += 176;
       }
-      // Desert set scrolls too (hidden on the other tracks) so it is
-      // always laid out along the road when the player switches to it
-      for(i=0;i<dunes.length;i++){
-        dunes[i].position.z -= moveZ;
-        if(dunes[i].position.z < -34) dunes[i].position.z += 185;
-      }
-      for(i=0;i<mesas.length;i++){
-        mesas[i].position.z -= moveZ;
-        if(mesas[i].position.z < -30) mesas[i].position.z += 185;
-      }
-      for(i=0;i<desertNear.length;i++){
-        desertNear[i].position.z -= moveZ;
-        if(desertNear[i].position.z < -16) desertNear[i].position.z += 176;
-      }
+      if(desertOn) desertScroll(moveZ);
       if(coastOn) coastScroll(moveZ, dt);
       for(i=0;i<rings.length;i++){
         rings[i].position.z -= moveZ;
@@ -3635,7 +4153,7 @@
         get obstacles(){ return obstacles.map(function(o){ return { kind: o.kind, x: o.root.position.x, z: +o.root.position.z.toFixed(2), speed: +o.speed.toFixed(2) }; }); },
         get quality(){ return { choice: qualityChoice, active: qualityActive, scale: scaleLevel, software: SOFTWARE_GL }; },
         get musicOn(){ return musicOn; }, get gameTime(){ return gameTime; }, get invincibleUntil(){ return invincibleUntil; },
-        get fps(){ return engine.getFps(); }, get scene(){ return scene; }, get track(){ return currentTrack; }, get coast(){ return { built: coastBuilt, on: coastOn, nodes: coastNodes.length, posts: coastPostRow ? coastPostRow.thinInstanceCount : 0, bollards: coastBollardRow ? coastBollardRow.thinInstanceCount : 0, shimmer: shimmerNode ? shimmerNode.isEnabled() : false }; }, setTrack: function(k){ applyTrack(k); }, get pool(){ return trafficPool.length; },
+        get fps(){ return engine.getFps(); }, get scene(){ return scene; }, get track(){ return currentTrack; }, get coast(){ return { built: coastBuilt, on: coastOn, nodes: coastNodes.length, posts: coastPostRow ? coastPostRow.thinInstanceCount : 0, bollards: coastBollardRow ? coastBollardRow.thinInstanceCount : 0, shimmer: shimmerNode ? shimmerNode.isEnabled() : false }; }, get desert(){ var n = 0; for(var di = 0; di < desertRows.length; di++) n += desertRows[di].count || 0; return { built: desertBuilt, on: desertOn, rows: desertRows.length, instances: n, nodes: desertNodes.length, props: desertPropLevel() }; }, setTrack: function(k){ applyTrack(k); }, get pool(){ return trafficPool.length; },
         setRunTime: function(t){ runTime = t; }
       };
     }

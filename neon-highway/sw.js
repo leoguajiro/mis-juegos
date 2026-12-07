@@ -3,7 +3,7 @@
    (HTML) se pide primero a la red para recibir siempre la última
    versión; el resto (motor, modelos, fuentes) sale de la caché.
    Cambia CACHE al publicar una versión nueva. */
-var CACHE = 'neon-highway-v2-2026-12-06b';
+var CACHE = 'neon-highway-v2-2026-12-06c';
 var CORE = [
   './',
   'index.html',

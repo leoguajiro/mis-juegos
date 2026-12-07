@@ -104,7 +104,7 @@
       .track-opt.active{ border-color:var(--cyan); background:rgba(34,211,238,.13); box-shadow:0 0 14px rgba(34,211,238,.28); }
       .track-prev{ display:block; height:32px; border-radius:6px; margin-bottom:6px; border:1px solid rgba(255,255,255,.18); }
       .prev-neon{ background:linear-gradient(165deg,#0a1030 30%,#3b2d6e 58%,#22d3ee 82%,#f472b6); }
-      .prev-desert{ background:linear-gradient(165deg,#3b1d5a 25%,#b3475a 58%,#ff9a3c 85%,#ffd9a0); }
+      .prev-desert{ background:linear-gradient(170deg,#1f6fcf 18%,#8fc3ec 48%,#e7dccd 60%,#c8693c 68%,#e1a36c 86%); }
       .prev-coast{ background:linear-gradient(165deg,#1c5fa8 25%,#6ec3ee 60%,#dff6ff 88%); }
       .track-name{ display:block; font-weight:700; font-size:14.5px; line-height:1.1; }
       .track-sub{ display:block; font-size:12px; color:#9fd8e8; margin-top:1px; }
@@ -270,9 +270,9 @@
       #speedNum span{ font-size:10px; letter-spacing:.18em; color:#9fd8e8; }
 
       /* Costa Azul is a bright daylight track: keep the speed read-out legible on the pale sky */
-      body.track-coast #speedNum{ color:#fff; text-shadow:0 1px 3px rgba(4,24,60,.95), 0 0 10px rgba(4,24,60,.6); }
-      body.track-coast #speedNum span{ color:#e8f5ff; }
-      body.track-coast #speedTrack{ background:rgba(6,30,70,.38); }
+      body.track-coast #speedNum, body.track-desert #speedNum{ color:#fff; text-shadow:0 1px 3px rgba(4,24,60,.95), 0 0 10px rgba(4,24,60,.6); }
+      body.track-coast #speedNum span, body.track-desert #speedNum span{ color:#e8f5ff; }
+      body.track-coast #speedTrack, body.track-desert #speedTrack{ background:rgba(6,30,70,.38); }
 
       /* Best score */
       .menu-best{ margin:10px 0 0; font-family:"Orbitron","Eurostile","Segoe UI",system-ui,sans-serif; font-size:13px; font-weight:800; letter-spacing:.14em;
