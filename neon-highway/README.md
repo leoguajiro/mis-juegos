@@ -81,6 +81,7 @@ baja un nivel entero (Alta → Media → Baja).
 | Tráfico (huecos, frenado detrás de otro carro) | `requiredSameLaneGap()`, `safeSpawnZ()` y el bloque "same-lane following" en `step()` |
 | Baterías (dónde salen) | `spawnBatteryRow()` |
 | Pista Costa Azul (cielo, mar, puente, barandales, bolardos) | Bloque "Costa Azul scenery" (`ensureCoast()`, `applyCoast()`, `coastScroll()`) y la entrada `coast` de `TRACKS` |
+| Pista Desierto (cielo, mesas, arena, cerca, postes, muro, cactus, señales) | Bloque "Desierto scenery" (`ensureDesert()`, `applyDesert()`, `desertScroll()`, filas `desertRow()`) y la entrada `desert` de `TRACKS` |
 | Calidad gráfica | `QUALITY`, `applyQuality()`, `adaptScale()` |
 | Música / sonidos | La parte de audio (`startMusic`, `sfx`, `duckMusic`) |
 | Menús, HUD, textos | `index.html` y `css/style.css` |
@@ -93,7 +94,8 @@ pruebas con navegador sin pantalla. `?gpu=1` fuerza el camino de GPU aunque
 el navegador use un renderizador por software.
 
 Para Costa Azul, `window.__nh` también ofrece `track`, `setTrack(k)`, `scene` y
-`coast` (si está construida, nodos, postes, bolardos y capa de brillos).
+`coast` (si está construida, nodos, postes, bolardos y capa de brillos) y
+`desert` (si está construido, filas de objetos, instancias y nivel de objetos según la calidad).
 
 ## Notas
 
