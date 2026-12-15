@@ -8,4 +8,22 @@ Juego de correr sin fin para teléfono e iPad.
 - Poderes: escudo, imán, estrella invencible y cámara lenta.
 - Al perder, guarda tu nombre en el Top 5.
 
-Abre `index.html` en el navegador para jugar.
+## Estructura
+
+El juego está separado por partes, para poder mejorar cada una por su lado:
+
+```text
+andres-run/
+├── index.html        La página y la estructura del juego
+├── css/
+│   └── style.css     Todos los estilos y colores
+├── js/
+│   └── game.js       Toda la lógica del juego
+└── assets/
+    ├── images/       Imágenes, sprites y fondos
+    └── sounds/       Sonidos y música
+```
+
+Para jugar, sirve la carpeta con un servidor web (por ejemplo GitHub Pages)
+y abre `index.html`. No basta con abrir el HTML suelto en algunos navegadores,
+porque carga `css/style.css` y `js/game.js` como archivos aparte.
