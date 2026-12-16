@@ -80,18 +80,22 @@
       { id: 'cap-red',   name: 'Roja',   price: 0,   color: '#E93323' },
       { id: 'cap-blue',  name: 'Azul',   price: 25,  color: '#2563EB' },
       { id: 'cap-green', name: 'Verde',  price: 45,  color: '#16A34A' },
+      { id: 'cap-black', name: 'Negra',  price: 60,  color: '#1E293B' },
+      { id: 'cap-white', name: 'Blanca', price: 60,  color: '#F8FAFC' },
       { id: 'cap-gold',  name: 'Dorada', price: 120, color: '#FFC400' }
     ]},
     { cat: 'shirt', title: 'CAMISETAS', items: [
       { id: 'shirt-blue',   name: 'Azul',   price: 0,  color: '#53B5F9', light: '#7CC8FF', stripe: '#FFDD46' },
       { id: 'shirt-red',    name: 'Roja',   price: 35, color: '#E93323', light: '#FF6A5A', stripe: '#FFFFFF' },
       { id: 'shirt-green',  name: 'Verde',  price: 55, color: '#22C55E', light: '#6EE7A0', stripe: '#FFDD46' },
-      { id: 'shirt-purple', name: 'Morada', price: 85, color: '#8B5CF6', light: '#B79CFF', stripe: '#FFDD46' }
+      { id: 'shirt-purple', name: 'Morada', price: 85, color: '#8B5CF6', light: '#B79CFF', stripe: '#FFDD46' },
+      { id: 'shirt-gold',   name: 'Dorada', price: 150, color: '#FFC400', light: '#FFE566', stripe: '#FFFFFF' }
     ]},
     { cat: 'shoes', title: 'ZAPATILLAS', items: [
       { id: 'shoes-red',   name: 'Rojas',   price: 0,   color: '#E93323' },
       { id: 'shoes-blue',  name: 'Azules',  price: 25,  color: '#2563EB' },
       { id: 'shoes-green', name: 'Verdes',  price: 45,  color: '#16A34A' },
+      { id: 'shoes-purple', name: 'Moradas', price: 65,  color: '#8B5CF6' },
       { id: 'shoes-gold',  name: 'Doradas', price: 100, color: '#FFC400' }
     ]}
   ];
@@ -148,7 +152,8 @@
     { key: 'near',   base: 5,   reward: 60, label: function(t){ return 'Pasa cerquita ' + t + ' veces'; } },
     { key: 'clear',  base: 25,  reward: 50, label: function(t){ return 'Supera ' + t + ' obstáculos'; } },
     { key: 'power',  base: 3,   reward: 60, label: function(t){ return 'Usa ' + t + ' poderes'; } },
-    { key: 'score',  base: 500, reward: 80, label: function(t){ return 'Llega a ' + t + ' puntos'; } }
+    { key: 'score',  base: 500, reward: 80, label: function(t){ return 'Llega a ' + t + ' puntos'; } },
+    { key: 'runs',   base: 5,   reward: 40, label: function(t){ return 'Juega ' + t + ' partidas'; } }
   ];
   var mstate = { stats: {}, offset: {}, tier: {} };
   try {
@@ -220,9 +225,33 @@
 
   /* ---------- audio ---------- */
   var AC = null, muted = lsGet('andresRunMuted', '0') === '1';
+  var SAMPLES = {}, musicEl = null;
+  ["salto", "moneda", "choque", "poder"].forEach(function(name){
+    try { var src = (window.ANDRES_SOUNDS && window.ANDRES_SOUNDS[name]) || ("assets/sounds/" + name + ".wav"); var a = new Audio(src); a.preload = "auto"; SAMPLES[name] = a; } catch(e) {}
+  });
+  function playSample(name, fallback){
+    if (muted) return;
+    var a = SAMPLES[name];
+    if (!a) { fallback(); return; }
+    try {
+      var c = a.cloneNode();
+      var p = c.play();
+      if (p && p.catch) p.catch(function(){ fallback(); });
+    } catch(e) { fallback(); }
+  }
+  function startMusic(){
+    if (muted || musicEl) return;
+    try {
+      musicEl = new Audio((window.ANDRES_SOUNDS && window.ANDRES_SOUNDS.musica) || "assets/sounds/musica.wav");
+      musicEl.loop = true; musicEl.volume = 0.25;
+      var p = musicEl.play();
+      if (p && p.catch) p.catch(function(){ musicEl = null; });
+    } catch(e) { musicEl = null; }
+  }
   function audio(){
     if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
     if (AC && AC.state === 'suspended') AC.resume();
+    startMusic();
     return AC;
   }
   function tone(freqA, freqB, dur, type, vol, delay){
@@ -247,16 +276,16 @@
     var g = ac.createGain(); g.gain.value = vol;
     src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t);
   }
-  function sJump(){ noiseBurst(0.18, 500, 1800, 0.22); tone(280, 640, 0.16, 'sine', 0.12); }
+  function sJump(){ playSample('salto', function(){ noiseBurst(0.18, 500, 1800, 0.22); tone(280, 640, 0.16, 'sine', 0.12); }); }
   function sDouble(){ noiseBurst(0.16, 800, 2400, 0.2); tone(520, 1040, 0.18, 'sine', 0.14); }
   function sDuck(){ noiseBurst(0.22, 420, 1700, 0.18); tone(300, 720, 0.18, 'sine', 0.09); }
   function sLand(){ tone(130, 55, 0.12, 'sine', 0.28); noiseBurst(0.07, 300, 120, 0.12); }
-  function sCoin(){ tone(988, 988, 0.07, 'square', 0.08); tone(1319, 1319, 0.16, 'square', 0.08, 0.07); }
-  function sPower(){ var n = [659, 880, 1175]; for (var i = 0; i < n.length; i++) tone(n[i], n[i], 0.13, 'triangle', 0.18, i * 0.08); }
+  function sCoin(){ playSample('moneda', function(){ tone(988, 988, 0.07, 'square', 0.08); tone(1319, 1319, 0.16, 'square', 0.08, 0.07); }); }
+  function sPower(){ playSample('poder', function(){ var n = [659, 880, 1175]; for (var i = 0; i < n.length; i++) tone(n[i], n[i], 0.13, 'triangle', 0.18, i * 0.08); }); }
   function sNear(combo){ tone(700 + combo * 90, 1050 + combo * 120, 0.12, 'triangle', 0.16); }
   function sShield(){ tone(392, 784, 0.22, 'triangle', 0.2); noiseBurst(0.2, 600, 1600, 0.18); }
   function sSmash(){ noiseBurst(0.22, 700, 150, 0.32); tone(220, 70, 0.2, 'square', 0.16); }
-  function sCrash(){ noiseBurst(0.35, 900, 120, 0.4); tone(300, 55, 0.4, 'square', 0.2); }
+  function sCrash(){ playSample('choque', function(){ noiseBurst(0.35, 900, 120, 0.4); tone(300, 55, 0.4, 'square', 0.2); }); }
   function sGo(){ tone(880, 880, 0.28, 'square', 0.13); }
   function sCheer(){ var n = [523, 659, 784, 1047]; for (var i = 0; i < n.length; i++) tone(n[i], n[i], 0.16, 'triangle', 0.18, i * 0.11); }
   function sClear(){ tone(740, 990, 0.09, 'triangle', 0.09); }
@@ -272,7 +301,9 @@
     { name: 'PLAYA', short: 'PLAYA', type: 'beach', skyTop: '#2FA8E8', skyMid: '#6FCBF5', skyLow: '#BDEBFF', horizon: '#FFF0BE',
       hill: '#1E9BB8', groundTop: '#F2D492', groundBot: '#D9AE5F', curb: '#FFFFFF', stars: 0 },
     { name: 'PARQUE', short: 'PARQUE', type: 'park', skyTop: '#2E9BE6', skyMid: '#74C7F2', skyLow: '#C4ECFF', horizon: '#E8FFD9',
-      hill: '#3E9B4F', groundTop: '#57B84A', groundBot: '#2F7A33', curb: '#FFDD46', stars: 0 }
+      hill: '#3E9B4F', groundTop: '#57B84A', groundBot: '#2F7A33', curb: '#FFDD46', stars: 0 },
+    { name: 'DESIERTO', short: 'DESIERTO', type: 'sunset', skyTop: '#D97706', skyMid: '#F59E0B', skyLow: '#FDE68A', horizon: '#FCD34D',
+      hill: '#B45309', groundTop: '#D97706', groundBot: '#92400E', curb: '#F59E0B', stars: 0.2 }
   ];
   function hexRgb(hex){
     var n = parseInt(hex.slice(1), 16);
@@ -466,6 +497,22 @@
       ctx.arc(cxp - 18 * cs, cyp + 4 * cs, 11 * cs, 0, 7); ctx.arc(cxp + 4 * cs, cyp - 7 * cs, 12 * cs, 0, 7);
       ctx.fill();
     }
+
+    /* distant rolling hills layer */
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = zoneColor('hill');
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    var hxOff = - (scrollHills % 360);
+    for (var hx = hxOff - 360; hx < W + 360; hx += 360) {
+      ctx.quadraticCurveTo(hx + 90, gy - 130, hx + 180, gy - 110);
+      ctx.quadraticCurveTo(hx + 270, gy - 95, hx + 360, gy - 125);
+    }
+    ctx.lineTo(W, gy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
 
     if (zone.type === 'beach') {
       /* sea band with waves */
@@ -1403,6 +1450,7 @@
   function startRun(){
     runId++;
     resetRun();
+    addStat('runs', 1);
     startOverlay.classList.add('hidden');
     overOverlay.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
