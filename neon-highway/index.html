@@ -65,6 +65,7 @@
           <h1 class="menu-logo" id="menuTitle">NEON<br /><span>HIGHWAY</span></h1>
           <p class="menu-tag">Esquiva, salta y quema turbo.</p>
           <p class="menu-best" data-best-wrap hidden>★ Récord: <b data-best>0</b></p>
+          <p class="menu-leader" id="menuLeader" hidden></p>
         </div>
         <div class="menu-spacer"></div>
         <div class="menu-panel">
@@ -90,6 +91,7 @@
             </div>
           </div>
           <button class="bigbtn" id="btnStart">▶ &nbsp;JUGAR</button>
+          <button type="button" class="bigbtn ghost" id="btnRecords">🏆 &nbsp;Récords · Top 10</button>
           <div class="menu-hints" aria-hidden="true">
             <span><b>◀ ▶</b>Carril</span>
             <span><b>▲</b>Salto</span>
@@ -103,7 +105,7 @@
               <div><span class="k">▲</span><span>Desliza hacia arriba — salta sobre un carro o una barrera</span></div>
               <div><span class="k">▼</span><span>Desliza hacia abajo — cae rápido</span></div>
               <div><span class="k" style="color:#fb923c">MANTÉN</span><span>Mantén la pantalla para el TURBO (no en el aire)</span></div>
-              <div><span class="k" style="color:#4ade80">⚡</span><span>Baterías: +75 pts y empuje extra · Tienes 3 vidas</span></div>
+              <div><span class="k" style="color:#4ade80">⚡</span><span>Baterías: +75 pts y empuje extra · Tienes 3 vidas · El Top 10 de récords se ordena por baterías</span></div>
               <div><span class="k" style="color:#f472b6">▬</span><span>Barreras de neón: aparecen cuando la partida se calienta. Sáltalas o cambia de carril</span></div>
               <span class="keys-line">En computadora: <b>←</b> <b>→</b> carriles · <b>Espacio</b> salta · <b>↓</b> cae rápido · mantén el mouse o <b>Shift</b> para el turbo · <b>Esc</b> pausa. Música, sonido y calidad gráfica: icono ⚙ arriba a la derecha.</span>
               <button type="button" class="bigbtn ghost small" id="btnShowTutorial">Ver el tutorial otra vez</button>
@@ -136,9 +138,28 @@
           <div class="plate"><div class="label">Distancia</div><div class="value" id="finalDist">0<small> m</small></div></div>
         </div>
         <p class="over-best" data-best-wrap hidden>Récord: <b data-best>0</b></p>
+        <div id="recordSave" hidden>
+          <p class="record-title">🏆 Top 10 por baterías — guarda tu récord</p>
+          <div class="record-row">
+            <input id="recordName" type="text" maxlength="16" placeholder="Tu nombre" autocomplete="name" aria-label="Tu nombre para el Top 10" />
+            <button type="button" class="bigbtn" id="btnSaveRecord">GUARDAR</button>
+          </div>
+        </div>
+        <p id="recordMsg" hidden></p>
+        <ol id="topListOver" class="top-list" hidden></ol>
         <button class="bigbtn amber" id="btnAgain">↻ &nbsp;JUGAR OTRA VEZ</button>
         <button class="bigbtn ghost" id="btnOverMenu">VOLVER AL INICIO</button>
         <p class="keys">Consejo: desliza hacia arriba para saltar el tráfico — los carros de tu carril van separados para que siempre aterrices libre antes del siguiente. Desliza hacia abajo en pleno salto para caer rápido en un hueco. El turbo se corta en el aire: salta a velocidad normal y el turbo vuelve en cuanto aterrizas.</p>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="recordsCard" role="dialog" aria-modal="true" aria-labelledby="recordsTitle" aria-hidden="true">
+      <div class="card">
+        <h2 id="recordsTitle">🏆 TOP 10</h2>
+        <p class="tagline">Ordenado por quién consigue más baterías ⚡</p>
+        <p id="topEmpty">Todavía no hay récords. ¡Sé el primero!</p>
+        <ol id="topListMenu" class="top-list" hidden></ol>
+        <button type="button" class="bigbtn ghost" id="btnCloseRecords">CERRAR</button>
       </div>
     </div>
 
@@ -212,6 +233,9 @@
     <div id="err" role="alert"></div>
 
     <script src="assets/vendor/babylon.custom.min.js"></script>
+    <!-- Los 6 carros nuevos del tráfico (GLB en base64: el conector de
+         GitHub solo sube texto, igual que los sonidos de Andres Run) -->
+    <script src="js/traffic-models-data.js"></script>
     <script src="js/game.js"></script>
     <script>
       // Modo sin conexión / "Añadir a pantalla de inicio" (PWA)

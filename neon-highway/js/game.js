@@ -3035,8 +3035,12 @@
     var trafficPool = [];
     var obstacles = [];
     function getFreeCar(){
-      for(var i=0;i<trafficPool.length;i++) if(!trafficPool[i].active) return trafficPool[i];
-      return null;
+      // Random free car, so the sedan and the six new models mix on
+      // the road instead of always spawning in pool order.
+      var free = [];
+      for(var i=0;i<trafficPool.length;i++) if(!trafficPool[i].active) free.push(trafficPool[i]);
+      if(!free.length) return null;
+      return free[Math.floor(Math.random() * free.length)];
     }
     /* One sedan model, four paints: the four original files were the
        same car with only the 'pintura' colour changed (6.3 MB). Now one
@@ -3142,22 +3146,127 @@
       return { root: root, active: false, hit: false, speed: 8, len: b.max.z - b.min.z, clearY: b.max.y - b.min.y, tailMat: null, tailMats: tailMats, wheels: wheels, kind: 'sedan' };
     }
     var sedanTemplates = [];
+    /* Pool building is settled-counted: the original sedan plus the
+       six new models below each report once, and the procedural
+       emergency pool only stands in if EVERY model failed. */
+    var trafficLoadsExpected = 7, trafficLoadsSettled = 0;
+    function trafficLoadSettled(){
+      trafficLoadsSettled++;
+      if(trafficLoadsSettled >= trafficLoadsExpected && !trafficPool.length) buildEmergencyPool();
+    }
     function sedanSettled(container){
       if(container){
         sedanTemplates.push(container);
-        // 14 pool cars, colours rotating so early spawns already mix
-        for(var n=0;n<14;n++) trafficPool.push(makeSedanTraffic(container, n));
-      } else {
-        buildEmergencyPool();
+        // 6 pool cars, colours rotating so early spawns already mix
+        for(var n=0;n<6;n++) trafficPool.push(makeSedanTraffic(container, n));
       }
+      trafficLoadSettled();
     }
     if(BABYLON.SceneLoader && BABYLON.SceneLoader.LoadAssetContainerAsync){
       BABYLON.SceneLoader.LoadAssetContainerAsync('assets/models/', 'sedan.glb', scene).then(function(container){
-        try{ sedanSettled(container); }catch(e){ trafficPool.length = 0; buildEmergencyPool(); }
+        try{ sedanSettled(container); }catch(e){ trafficLoadSettled(); }
       }, function(){ sedanSettled(null); });
     } else {
-      setTimeout(buildEmergencyPool, 0);
+      setTimeout(function(){ sedanSettled(null); }, 0);
     }
+
+    /* ---- Leonardo's six new traffic cars ---------------------------
+       Hatchback, taxi, sedan, SUV, pickup and delivery van, mixed
+       into the same pool as the original sedan. The GLBs travel
+       embedded in base64 (js/traffic-models-data.js) because the
+       GitHub connector only uploads UTF-8 text; here each one is
+       decoded to a Blob and Babylon loads it as a normal GLB. The
+       models are authored front = +Z (front wheels at +Z), in
+       metres, tyres on y = 0; each pool car is auto-fitted to its
+       own length and centred, its Wheel_* nodes spin with its road
+       speed, its Taillight material brightens under braking, and
+       the big ones (pickup, van) drive a little slower. clearY is
+       capped so a normal jump still clears even the van. */
+    var NEW_TRAFFIC = [
+      { key: 'hatchback', kind: 'hatchback', len: 4.14, speedFactor: 1 },
+      { key: 'taxi',      kind: 'taxi',      len: 4.70, speedFactor: 1 },
+      { key: 'sedan01',   kind: 'sedan01',   len: 4.70, speedFactor: 1 },
+      { key: 'suv',       kind: 'suv',       len: 4.86, speedFactor: 0.95 },
+      { key: 'pickup',    kind: 'pickup',    len: 5.35, speedFactor: 0.85 },
+      { key: 'van',       kind: 'van',       len: 5.48, speedFactor: 0.82 }
+    ];
+    function makeModelTraffic(container, def, idx){
+      var root = new BABYLON.TransformNode('traffic', scene);
+      var inst = container.instantiateModelsToScene(function(n){ return 't' + def.kind + idx + '_' + n; }, true);
+      var orient = new BABYLON.TransformNode('t' + def.kind + 'Orient' + idx, scene);
+      orient.parent = root;
+      var i, j;
+      for(i=0;i<inst.rootNodes.length;i++) inst.rootNodes[i].parent = orient;
+      var meshes = orient.getChildMeshes(false);
+      function measure(){
+        var mn = new BABYLON.Vector3(Infinity, Infinity, Infinity);
+        var mx = new BABYLON.Vector3(-Infinity, -Infinity, -Infinity);
+        for(j=0;j<meshes.length;j++){
+          meshes[j].computeWorldMatrix(true);
+          var bb = meshes[j].getBoundingInfo().boundingBox;
+          mn = BABYLON.Vector3.Minimize(mn, bb.minimumWorld);
+          mx = BABYLON.Vector3.Maximize(mx, bb.maximumWorld);
+        }
+        return { min: mn, max: mx };
+      }
+      var b = measure();
+      var lenWorld = b.max.z - b.min.z;
+      var s = lenWorld > 0.5 ? def.len / lenWorld : 1;
+      orient.scaling.set(s, s, s);
+      b = measure();
+      orient.position.x -= (b.min.x + b.max.x) / 2;
+      orient.position.z -= (b.min.z + b.max.z) / 2;
+      orient.position.y -= b.min.y;
+      b = measure();
+      var wheels = [];
+      var childNodes = orient.getChildTransformNodes(false);
+      for(i=0;i<childNodes.length;i++){
+        var tn = childNodes[i];
+        if(/Wheel_(FL|FR|RL|RR)$/.test(tn.name)){
+          if(tn.rotationQuaternion){
+            tn.rotation = tn.rotationQuaternion.toEulerAngles();
+            tn.rotationQuaternion = null;
+          }
+          wheels.push(tn);
+        }
+      }
+      var tailMats = [], seenMats = [];
+      for(i=0;i<meshes.length;i++){
+        meshes[i].isPickable = false;
+        var mat = meshes[i].material;
+        if(mat && /Taillight/.test(mat.name) && seenMats.indexOf(mat) < 0){ seenMats.push(mat); tailMats.push(mat); }
+      }
+      // Only the body casts a shadow (same diet as the sedans)
+      var byVolume = meshes.slice().sort(function(m1, m2){
+        function vol(mm){ var sz = mm.getBoundingInfo().boundingBox.maximumWorld.subtract(mm.getBoundingInfo().boundingBox.minimumWorld); return sz.x * sz.y * sz.z; }
+        return vol(m2) - vol(m1);
+      });
+      if(byVolume.length) shadows.addShadowCaster(byVolume[0]);
+      root.setEnabled(false);
+      return { root: root, active: false, hit: false, speed: 8, speedFactor: def.speedFactor,
+               len: b.max.z - b.min.z, clearY: Math.min(b.max.y - b.min.y, 1.92),
+               tailMat: null, tailMats: tailMats, wheels: wheels, kind: def.kind };
+    }
+    function loadEmbeddedModel(b64){
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }));
+      return BABYLON.SceneLoader.LoadAssetContainerAsync('', url, scene, null, '.glb');
+    }
+    NEW_TRAFFIC.forEach(function(def){
+      var b64 = window.NH_TRAFFIC_MODELS && window.NH_TRAFFIC_MODELS[def.key];
+      if(!b64 || !BABYLON.SceneLoader || !BABYLON.SceneLoader.LoadAssetContainerAsync){
+        setTimeout(trafficLoadSettled, 0);
+        return;
+      }
+      loadEmbeddedModel(b64).then(function(container){
+        try{
+          for(var n=0;n<3;n++) trafficPool.push(makeModelTraffic(container, def, n));
+        }catch(e){}
+        trafficLoadSettled();
+      }, function(){ trafficLoadSettled(); });
+    });
 
     /* Emergency fallback only — used solely if none of Leonardo's
        sedan files could be loaded at all. */
@@ -3342,7 +3451,7 @@
       var car = getFreeCar();
       if(!car) return null;
       car.active = true; car.hit = false;
-      car.speed = spd || (11 + Math.random() * 3.5);
+      car.speed = spd || (11 + Math.random() * 3.5) * (car.speedFactor || 1);
       car.baseSpeed = car.speed;
       car.root.position.set(LANE_X[laneIdx], 0, z);
       car.root.setEnabled(true);
@@ -3579,7 +3688,114 @@
       for(var i=0;i<els.length;i++) els[i].textContent = fmtNum(bestScore);
       var wraps = document.querySelectorAll('[data-best-wrap]');
       for(var j=0;j<wraps.length;j++) wraps[j].hidden = !(bestScore > 0);
+      updateLeaderUI();
     }
+
+    /* ---- Top 10 de récords con nombre, por baterías ----------------
+       Leonardo's call: the family leaderboard ranks by batteries
+       collected, not metres or points (those only break ties and
+       show small). Saved in localStorage under the same prefix;
+       the last name used is remembered for the next run. */
+    function sortTop10(list){
+      return list.sort(function(a, b){
+        return (b.batteries - a.batteries) || (b.score - a.score) ||
+               (b.distance - a.distance) || ((a.date || 0) - (b.date || 0));
+      });
+    }
+    function loadTop10(){
+      var list = loadPref('top10', []);
+      if(!Array.isArray(list)) return [];
+      return sortTop10(list.filter(function(r){ return r && typeof r.name === 'string'; })).slice(0, 10);
+    }
+    function renderTopList(el, highlightId){
+      if(!el) return;
+      var list = loadTop10();
+      el.innerHTML = '';
+      el.hidden = !list.length;
+      list.forEach(function(r, i){
+        var li = document.createElement('li');
+        if(highlightId && r.id === highlightId) li.className = 'me';
+        var pos = document.createElement('span'); pos.className = 'pos'; pos.textContent = (i + 1) + 'º';
+        var who = document.createElement('span'); who.className = 'who'; who.textContent = r.name;
+        var batt = document.createElement('span'); batt.className = 'batt'; batt.textContent = '⚡ ' + r.batteries;
+        var extra = document.createElement('span'); extra.className = 'extra';
+        extra.textContent = fmtNum(r.score) + ' pts · ' + fmtNum(r.distance) + ' m';
+        li.appendChild(pos); li.appendChild(who); li.appendChild(batt); li.appendChild(extra);
+        el.appendChild(li);
+      });
+    }
+    function updateLeaderUI(){
+      var el = document.getElementById('menuLeader');
+      if(!el) return;
+      var list = loadTop10();
+      if(list.length){
+        el.textContent = '🏆 Líder del Top 10: ' + list[0].name + ' · ⚡ ' + list[0].batteries;
+        el.hidden = false;
+      } else el.hidden = true;
+    }
+    var pendingRecord = null, recordSaved = false;
+    function prepareRecordSave(){
+      pendingRecord = { batteries: batteryCount, score: Math.floor(score), distance: Math.floor(distance) };
+      recordSaved = false;
+      var saveBox = document.getElementById('recordSave');
+      var msg = document.getElementById('recordMsg');
+      var listEl = document.getElementById('topListOver');
+      if(msg) msg.hidden = true;
+      if(listEl){ listEl.hidden = true; listEl.innerHTML = ''; }
+      var list = loadTop10();
+      var qualifies = list.length < 10 || sortTop10(list.concat([pendingRecord]))[9] === pendingRecord;
+      if(saveBox) saveBox.hidden = !qualifies;
+      if(!qualifies){
+        if(msg){ msg.textContent = 'No entró en el Top 10 esta vez. ¡Otra partida!'; msg.hidden = false; }
+        renderTopList(listEl, null);
+      }
+      var nameEl = document.getElementById('recordName');
+      if(nameEl) nameEl.value = loadPref('lastName', '') || '';
+    }
+    function saveRecord(){
+      if(!pendingRecord || recordSaved) return;
+      recordSaved = true;
+      var nameEl = document.getElementById('recordName');
+      var name = (nameEl && nameEl.value || '').trim().slice(0, 16) || 'Jugador';
+      savePref('lastName', name);
+      var entry = { id: Date.now() + '-' + Math.floor(Math.random() * 1e6), name: name,
+                    batteries: pendingRecord.batteries, score: pendingRecord.score,
+                    distance: pendingRecord.distance, date: Date.now() };
+      var list = sortTop10(loadTop10().concat([entry])).slice(0, 10);
+      savePref('top10', list);
+      var saveBox = document.getElementById('recordSave');
+      if(saveBox) saveBox.hidden = true;
+      var msg = document.getElementById('recordMsg');
+      var pos = list.indexOf(entry);
+      if(msg){
+        msg.textContent = pos >= 0
+          ? '🏆 ¡Guardado! Quedaste en el puesto ' + (pos + 1) + 'º del Top 10.'
+          : 'No entró en el Top 10 esta vez. ¡Otra partida!';
+        msg.hidden = false;
+      }
+      renderTopList(document.getElementById('topListOver'), entry.id);
+      updateLeaderUI();
+      announce(msg ? msg.textContent : 'Récord guardado.');
+    }
+    (function wireRecords(){
+      var btn = document.getElementById('btnRecords');
+      var card = document.getElementById('recordsCard');
+      if(btn && card) btn.addEventListener('click', function(){
+        renderTopList(document.getElementById('topListMenu'), null);
+        var empty = document.getElementById('topEmpty');
+        if(empty) empty.hidden = loadTop10().length > 0;
+        showDialog(card, document.getElementById('btnCloseRecords'));
+      });
+      var close = document.getElementById('btnCloseRecords');
+      if(close && card) close.addEventListener('click', function(){ hideDialog(card); });
+      var save = document.getElementById('btnSaveRecord');
+      if(save) save.addEventListener('click', saveRecord);
+      var nameEl = document.getElementById('recordName');
+      if(nameEl) nameEl.addEventListener('keydown', function(e){
+        if(e.key === 'Enter'){ e.preventDefault(); saveRecord(); }
+        e.stopPropagation();
+      });
+    })();
     updateBestUI();
 
     function openPause(){
@@ -3650,6 +3866,7 @@
       hideDialog(overCard, false);
       hideDialog(pauseCard, false);
       hideDialog(tutorialCard, false);
+      hideDialog(document.getElementById('recordsCard'), false);
       var cv = document.getElementById('renderCanvas');
       if(cv && cv.focus) try{ cv.focus({ preventScroll: true }); }catch(e){}
       syncBodyState();
@@ -3670,6 +3887,7 @@
       document.getElementById('finalBatteries').textContent = batteryCount;
       document.getElementById('finalDist').innerHTML = fmtNum(distance) + '<small> m</small>';
       document.getElementById('newBest').style.display = isBest ? 'block' : 'none';
+      prepareRecordSave();
       showDialog(overCard, document.getElementById('btnAgain'));
       sfx('over');
       announce('Fin de la partida. ' + fmtNum(final) + ' puntos, ' + batteryCount + ' baterías.' + (isBest ? ' ¡Nuevo récord!' : ' Récord: ' + fmtNum(bestScore) + '.'));
@@ -4163,6 +4381,8 @@
         get quality(){ return { choice: qualityChoice, active: qualityActive, scale: scaleLevel, software: SOFTWARE_GL }; },
         get musicOn(){ return musicOn; }, get gameTime(){ return gameTime; }, get invincibleUntil(){ return invincibleUntil; },
         get fps(){ return engine.getFps(); }, get scene(){ return scene; }, get track(){ return currentTrack; }, get coast(){ return { built: coastBuilt, on: coastOn, nodes: coastNodes.length, posts: coastPostRow ? coastPostRow.thinInstanceCount : 0, bollards: coastBollardRow ? coastBollardRow.thinInstanceCount : 0, shimmer: shimmerNode ? shimmerNode.isEnabled() : false }; }, get desert(){ var n = 0; for(var di = 0; di < desertRows.length; di++) n += desertRows[di].count || 0; return { built: desertBuilt, on: desertOn, rows: desertRows.length, instances: n, nodes: desertNodes.length, props: desertPropLevel() }; }, setTrack: function(k){ applyTrack(k); }, get pool(){ return trafficPool.length; },
+        get poolKinds(){ var c = {}; trafficPool.forEach(function(car){ c[car.kind] = (c[car.kind] || 0) + 1; }); return c; },
+        get top10(){ return loadTop10(); },
         setRunTime: function(t){ runTime = t; }
       };
     }

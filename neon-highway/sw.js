@@ -3,12 +3,13 @@
    (HTML) se pide primero a la red para recibir siempre la última
    versión; el resto (motor, modelos, fuentes) sale de la caché.
    Cambia CACHE al publicar una versión nueva. */
-var CACHE = 'neon-highway-v2-2026-12-07a';
+var CACHE = 'neon-highway-v3-2026-12-16a';
 var CORE = [
   './',
   'index.html',
   'css/style.css',
   'js/game.js',
+  'js/traffic-models-data.js',
   'manifest.webmanifest',
   'assets/vendor/babylon.custom.min.js',
   'assets/vendor/meshopt_decoder.js',

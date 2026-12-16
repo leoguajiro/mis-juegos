@@ -303,3 +303,31 @@
       body.dlg-open #btnSettings{ display:none; }
       #pauseCard .color-options{ gap:7px; flex-wrap:nowrap; justify-content:space-between; }
       #pauseCard .color-opt{ width:34px; height:34px; flex:0 0 auto; }
+
+      /* ---------- Top 10 de récords (por baterías) ---------- */
+      .menu-leader{ margin:6px 0 0; font-family:"Orbitron","Eurostile","Segoe UI",system-ui,sans-serif; font-size:12.5px; font-weight:800; letter-spacing:.1em;
+        color:#4ade80; text-shadow:0 0 12px rgba(74,222,128,.65), 0 2px 8px rgba(0,0,0,.85); }
+      #btnRecords{ width:100%; border-radius:999px; }
+      #recordsCard{ z-index:12; }
+      #recordsCard h2{ text-shadow:0 0 20px rgba(251,191,36,.8); }
+      #recordsCard .bigbtn{ width:100%; margin-top:12px; }
+      #topEmpty{ color:#9fd8e8; font-size:15.5px; margin:10px 0 4px; }
+      .top-list{ list-style:none; margin:12px 0 4px; padding:0; display:grid; gap:6px; text-align:left; }
+      .top-list li{ display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:10px;
+        background:rgba(255,255,255,.05); border:1px solid rgba(34,211,238,.2); font-size:15.5px; }
+      .top-list .pos{ font-family:"Orbitron","Eurostile","Segoe UI",system-ui,sans-serif; font-weight:800; font-size:13px; color:#67e8f9; flex:0 0 30px; }
+      .top-list li:first-child .pos{ color:#fbbf24; }
+      .top-list .who{ flex:1 1 auto; font-weight:700; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .top-list .batt{ font-family:"Orbitron","Eurostile","Segoe UI",system-ui,sans-serif; font-weight:800; color:#4ade80; }
+      .top-list .extra{ font-size:12px; color:#8fb8c9; text-align:right; line-height:1.25; }
+      .top-list li.me{ border-color:rgba(251,191,36,.75); background:rgba(251,191,36,.12); box-shadow:0 0 14px rgba(251,191,36,.25); }
+      #recordSave{ margin:4px 0 12px; }
+      .record-title{ margin:0 0 8px; font-weight:800; font-size:15.5px; color:#fbbf24; text-shadow:0 0 12px rgba(251,191,36,.5); }
+      .record-row{ display:flex; gap:8px; }
+      .record-row input{ flex:1 1 auto; min-width:0; font-family:inherit; font-size:17px; font-weight:700; color:#fff;
+        background:rgba(255,255,255,.07); border:1.5px solid rgba(34,211,238,.4); border-radius:10px; padding:12px 14px; outline:none; }
+      .record-row input:focus{ border-color:var(--cyan); box-shadow:0 0 14px rgba(34,211,238,.35); }
+      .record-row input::placeholder{ color:#7fa6ba; }
+      #btnSaveRecord{ flex:0 0 auto; padding:12px 18px; font-size:14px; min-height:48px; }
+      #recordMsg{ margin:4px 0 10px; font-weight:800; font-size:15.5px; color:#4ade80; }
+      #overCard .top-list{ margin-bottom:14px; }

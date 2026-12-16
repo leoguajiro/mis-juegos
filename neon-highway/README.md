@@ -3,7 +3,12 @@
 Juego 3D en Babylon.js: tu superdeportivo esquiva el tráfico en 3 carriles,
 salta, usa turbo y recoge baterías (+75 pts). 3 vidas. 3 pistas (Ciudad Neón,
 Desierto, Costa Azul), 8 colores para tu carro y barreras de neón que
-aparecen cuando la partida se calienta.
+aparecen cuando la partida se calienta. El tráfico mezcla el sedán original
+con 6 carros nuevos (hatchback, taxi, sedán, SUV, pickup y furgoneta de
+reparto; la pickup y la furgoneta van un poco más lentas) y hay un
+**Top 10 de récords con nombre, ordenado por baterías** recogidas (los
+puntos y la distancia solo desempatan), visible desde el menú y al terminar
+la partida.
 
 ## Árbol de archivos
 
@@ -14,6 +19,7 @@ neon-highway/
 ├── sw.js                   # Service worker: el juego funciona sin conexión tras abrirlo una vez
 ├── css/style.css           # Todos los estilos (+ fuentes propias con @font-face)
 ├── js/game.js              # Todo el código del juego (un solo archivo)
+├── js/traffic-models-data.js # Los 6 carros nuevos del tráfico (GLB en base64: el conector de GitHub solo sube texto)
 └── assets/
     ├── vendor/
     │   ├── babylon.custom.min.js   # Babylon.js 9.38.1 recortado a lo que usa el juego (4,3 MB, ~1 MB gzip)
@@ -49,7 +55,8 @@ Hay que servirlo por HTTP; abrir el archivo directamente no carga los modelos.
 
 ## Qué se guarda en el teléfono (localStorage)
 
-Récord, música, efectos, vibración, calidad gráfica, pista, color del carro y
+Récord, el Top 10 por baterías con nombres (y el último nombre usado),
+música, efectos, vibración, calidad gráfica, pista, color del carro y
 si ya viste el tutorial. Claves con el prefijo `neonHighway.v2.`.
 
 ## Calidad gráfica
